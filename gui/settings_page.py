@@ -15,18 +15,17 @@ from qfluentwidgets import (
     CaptionLabel,
     CardWidget,
     ComboBox,
-    DoubleSpinBox,
     InfoBar,
     InfoBarPosition,
     LineEdit,
     ScrollArea,
-    SpinBox,
     StrongBodyLabel,
     SubtitleLabel,
     SwitchButton,
 )
 
 from core.controller import AppController
+from gui.widgets import CleanDoubleSpinBox as DoubleSpinBox, CleanSpinBox as SpinBox
 
 THEME_OPTIONS = [("auto", "跟随系统"), ("light", "优雅浅色"), ("dark", "护眼深色")]
 CAPTURE_OPTIONS = [

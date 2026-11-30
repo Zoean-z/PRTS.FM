@@ -14,7 +14,6 @@ from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     CardWidget,
-    DoubleSpinBox,
     FluentIcon,
     InfoBar,
     InfoBarPosition,
@@ -28,6 +27,8 @@ from qfluentwidgets import (
 )
 
 from core.controller import AppController
+from core.presets import AudioFxConfig
+from gui.widgets import CleanDoubleSpinBox as DoubleSpinBox
 
 
 class AudioFxPage(ScrollArea):
@@ -59,10 +60,13 @@ class AudioFxPage(ScrollArea):
         self.aud_play_btn.clicked.connect(self._toggle_audition)
         self.aud_lpf_btn = PushButton("切换低通试听")
         self.aud_lpf_btn.clicked.connect(self._toggle_audition_lpf)
+        btn_reset = PushButton("恢复推荐默认")
+        btn_reset.clicked.connect(self._reset_defaults)
         btn_save = PrimaryPushButton(FluentIcon.SAVE, "写入当前预设")
         btn_save.clicked.connect(self._save_to_preset)
         hdr.addWidget(self.aud_play_btn)
         hdr.addWidget(self.aud_lpf_btn)
+        hdr.addWidget(btn_reset)
         hdr.addWidget(btn_save)
         lay.addLayout(hdr)
 
@@ -290,6 +294,13 @@ class AudioFxPage(ScrollArea):
                 self.aud_play_btn.setText("停止试听")
             return
         self.ctrl.engine.set_muffled(not st.muffled)
+
+    def _reset_defaults(self) -> None:
+        self.ctrl.preset.audio_fx = AudioFxConfig()
+        self.load_from_preset()
+        self.ctrl.apply_fx_live()
+        self.fxChanged.emit()
+        InfoBar.success("已恢复推荐默认值", "淡入1.4s / 淡出1.6s / 低通1150Hz / 响度-14.0 LUFS", position=InfoBarPosition.TOP_RIGHT, duration=2500, parent=self.window())
 
     def _save_to_preset(self) -> None:
         out = self.ctrl.save_active_preset()

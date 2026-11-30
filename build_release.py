@@ -185,10 +185,21 @@ def main() -> int:
     if os.path.exists(dst_audio):
         shutil.rmtree(dst_audio)
 
+    # Prune unused PP-OCRv6 models (runtime uses PP-OCRv4 mobile)
+    dist_models = os.path.join(dist_dir, "_internal", "rapidocr", "models")
+    for unused in ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"):
+        up = os.path.join(dist_models, unused)
+        if os.path.isfile(up):
+            os.remove(up)
+
     if args.with_audio:
         src_audio = os.path.join(base_dir, "audio")
         if os.path.isdir(src_audio):
-            shutil.copytree(src_audio, dst_audio)
+            shutil.copytree(
+                src_audio,
+                dst_audio,
+                ignore=shutil.ignore_patterns("*音频已提取*.wav"),
+            )
             print(f"[音频] 已打包本地音频目录 -> {dst_audio}")
         else:
             os.makedirs(dst_audio, exist_ok=True)

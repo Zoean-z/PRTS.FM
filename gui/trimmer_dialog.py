@@ -24,7 +24,6 @@ from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     CheckBox,
-    DoubleSpinBox,
     FluentIcon,
     LineEdit,
     PrimaryPushButton,
@@ -35,6 +34,7 @@ from qfluentwidgets import (
 
 from core.audio_engine import BgmEngine
 from core.presets import TrackEntry
+from gui.widgets import CleanDoubleSpinBox as DoubleSpinBox
 
 
 def fmt_mmss(sec: float) -> str:
