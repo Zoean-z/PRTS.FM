@@ -7,14 +7,17 @@ from __future__ import annotations
 import os
 import sys
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QLinearGradient, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 from qfluentwidgets import (
     FluentIcon,
     FluentWindow,
     NavigationItemPosition,
     Theme,
+    ToolTip,
+    ToolTipPosition,
+    isDarkTheme,
     setTheme,
     setThemeColor,
 )
@@ -53,6 +56,53 @@ def _create_app_icon() -> QIcon:
     p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, "♪")
     p.end()
     return QIcon(pix)
+
+
+class _GlobalFluentToolTipFilter(QObject):
+    """
+    Replaces Qt 6.12's native QToolTip (which renders as a black box on Win11 frameless/Mica
+    windows) with qfluentwidgets' native Fluent ToolTip across the entire application.
+    """
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._tip: ToolTip | None = None
+        self._owner: QWidget | None = None
+
+    def _hide(self) -> None:
+        if self._tip is not None:
+            try:
+                self._tip.hide()
+            except Exception:
+                pass
+        self._owner = None
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        etype = event.type()
+        if etype == QEvent.Type.ToolTip:
+            if isinstance(obj, QWidget) and obj.toolTip() and obj.isEnabled():
+                win = obj.window()
+                if self._tip is None or self._tip.parent() is not win:
+                    if self._tip is not None:
+                        self._tip.deleteLater()
+                    self._tip = ToolTip(obj.toolTip(), win)
+                    self._tip.setDuration(4000)
+                else:
+                    self._tip.setText(obj.toolTip())
+                self._owner = obj
+                self._tip.adjustPos(obj, ToolTipPosition.TOP)
+                self._tip.show()
+            return True  # Always block broken native Win11 QToolTip black box
+
+        if obj is self._owner and etype in (
+            QEvent.Type.Leave,
+            QEvent.Type.MouseButtonPress,
+            QEvent.Type.Hide,
+            QEvent.Type.Destroy,
+        ):
+            self._hide()
+
+        return False
 
 
 def _apply_theme(mode: str) -> None:
@@ -201,6 +251,8 @@ def main() -> int:
     app.setApplicationName("StrongholdBGM")
     app.setFont(QFont("Microsoft YaHei UI", 10))
     app.setQuitOnLastWindowClosed(False)
+    tooltip_filter = _GlobalFluentToolTipFilter(app)
+    app.installEventFilter(tooltip_filter)
 
     ctrl = AppController(base_dir)
     setThemeColor("#0E9F8B")
