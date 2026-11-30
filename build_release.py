@@ -201,6 +201,11 @@ def main() -> int:
                 "软件会自动按预设里的文件名匹配，并在「预设与曲库」页提示缺失曲目。\n"
             )
 
+    # Copy AGENT_SETUP.md for AI-assisted one-click setup
+    agent_doc = os.path.join(base_dir, "AGENT_SETUP.md")
+    if os.path.isfile(agent_doc):
+        shutil.copy2(agent_doc, os.path.join(dist_dir, "AGENT_SETUP.md"))
+
     # Add quick friend README inside dist/StrongholdBGM/
     usage_path = os.path.join(dist_dir, "使用说明.txt")
     with open(usage_path, "w", encoding="utf-8") as f:
@@ -209,7 +214,10 @@ def main() -> int:
             "1. 直接双击 StrongholdBGM.exe 即可启动（无需安装 Python 或其他运行库）。\n"
             "2. 强烈建议在《明日方舟》游戏设置中将「音乐」调为 0，保留「音效」与「语音」。\n"
             "3. 启动软件后点击首页「开始监听」，直接开一局卫戍协议即可自动切换各阶段 BGM。\n"
-            "4. 音频文件放在本目录的 audio 文件夹中，支持在软件内「预设与曲库」自由增删、波形裁剪与导出预设。\n"
+            "4. 音频文件放在本目录的 audio 文件夹中，支持在软件内「预设与曲库」自由增删、波形裁剪与导出预设。\n\n"
+            "【懒人福利 · AI Agent 一键配置】\n"
+            "如果你懒得手动折腾换歌、调参数或排查全屏设置，直接把这个文件夹发给你的 AI Agent\n"
+            "（如 Antigravity / Claude Code / Cursor 等），让它读取目录里的 AGENT_SETUP.md 即可帮你一键搞定！\n"
         )
 
     # Create portable ZIP archive
