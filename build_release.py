@@ -1,13 +1,15 @@
 """
-One-click PyInstaller release packager for Stronghold Protocol Dynamic BGM Manager.
+One-click lean PyInstaller release packager for Stronghold Protocol Dynamic BGM Manager.
 
 Usage:
-  python build_release.py              -> Public clean release (empty audio/ folder, zero copyrighted files)
-  python build_release.py --with-audio -> Personal test bundle including local audio/ tracks + ZIP archive
+  python build_release.py                  -> Clean public release (no audio, auto-pruned slim bundle)
+  python build_release.py --clean-venv     -> Build inside an isolated `.venv_build` (zero Jupyter/zmq/tornado/torch bloat!)
+  python build_release.py --with-audio     -> Personal/friend test bundle including local audio/ tracks
 """
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import shutil
 import subprocess
@@ -15,8 +17,185 @@ import sys
 import zipfile
 
 
+EXCLUDED_MODULES = [
+    # Heavy ML / data science / Jupyter / dev packages that may exist in a global Python env
+    "torch",
+    "torchvision",
+    "torchaudio",
+    "tensorflow",
+    "paddle",
+    "paddlepaddle",
+    "openvino",
+    "matplotlib",
+    "scipy",
+    "pandas",
+    "sklearn",
+    "zmq",
+    "tornado",
+    "traitlets",
+    "jupyter",
+    "jupyter_core",
+    "jupyter_client",
+    "ipykernel",
+    "IPython",
+    "notebook",
+    "cryptography",
+    "tkinter",
+    "pytest",
+    "unittest",
+    "pydoc",
+    "yt_dlp",
+    "imageio_ffmpeg",
+    "rapidocr.inference_engine.torch",
+    "rapidocr.inference_engine.paddle",
+    "rapidocr.inference_engine.openvino",
+    "rapidocr.inference_engine.tensorrt",
+    # Unused Qt6 modules (we only use QtCore, QtGui, QtWidgets, QtSvg!)
+    "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets",
+    "PySide6.QtWebEngineQuick",
+    "PySide6.QtPdf",
+    "PySide6.QtPdfWidgets",
+    "PySide6.Qt3DCore",
+    "PySide6.Qt3DRender",
+    "PySide6.Qt3DInput",
+    "PySide6.Qt3DLogic",
+    "PySide6.Qt3DExtras",
+    "PySide6.Qt3DAnimation",
+    "PySide6.QtQml",
+    "PySide6.QtQuick",
+    "PySide6.QtQuickWidgets",
+    "PySide6.QtQuick3D",
+    "PySide6.QtQuickControls2",
+    "PySide6.QtMultimedia",
+    "PySide6.QtMultimediaWidgets",
+    "PySide6.QtSql",
+    "PySide6.QtOpenGL",
+    "PySide6.QtOpenGLWidgets",
+    "PySide6.QtPositioning",
+    "PySide6.QtLocation",
+    "PySide6.QtSensors",
+    "PySide6.QtBluetooth",
+    "PySide6.QtWebSockets",
+    "PySide6.QtWebChannel",
+    "PySide6.QtNfc",
+    "PySide6.QtSerialPort",
+    "PySide6.QtCharts",
+    "PySide6.QtDataVisualization",
+    "PySide6.QtGraphs",
+    "PySide6.QtScxml",
+    "PySide6.QtStateMachine",
+    "PySide6.QtTextToSpeech",
+    "PySide6.QtHttpServer",
+    "PySide6.QtSpatialAudio",
+    "PySide6.QtVirtualKeyboard",
+    "PySide6.QtTest",
+    "PySide6.QtDesigner",
+    "PySide6.QtHelp",
+    "PySide6.QtConcurrent",
+    "PySide6.QtDBus",
+    "PySide6.QtPrintSupport",
+    "PySide6.QtRemoteObjects",
+    "PySide6.QtSvgWidgets",
+]
+
+
+def _ensure_clean_venv(base_dir: str) -> str:
+    """Create or reuse a clean `.venv_build` with ONLY requirements.txt + PyInstaller."""
+    venv_dir = os.path.join(base_dir, ".venv_build")
+    venv_py = os.path.join(venv_dir, "Scripts", "python.exe")
+    if not os.path.isfile(venv_py):
+        print(f"[虚拟环境] 正在创建纯净打包环境：{venv_dir} ...")
+        subprocess.run([sys.executable, "-m", "venv", venv_dir], check=True)
+        pip_cmd = [
+            venv_py,
+            "-m",
+            "pip",
+            "install",
+            "-i",
+            "https://pypi.tuna.tsinghua.edu.cn/simple",
+            "-r",
+            os.path.join(base_dir, "requirements.txt"),
+            "pyinstaller",
+        ]
+        subprocess.run(pip_cmd, check=True)
+        # Ensure PP-OCRv4 mobile models are downloaded inside the clean venv's rapidocr/models/
+        subprocess.run(
+            [
+                venv_py,
+                "-c",
+                "from rapidocr import RapidOCR, OCRVersion, ModelType; "
+                "RapidOCR(params={'Global.use_cls': False, 'Det.ocr_version': OCRVersion.PPOCRV4, "
+                "'Det.model_type': ModelType.MOBILE, 'Rec.ocr_version': OCRVersion.PPOCRV4, "
+                "'Rec.model_type': ModelType.MOBILE})",
+            ],
+            check=True,
+        )
+    return venv_py
+
+
+def _prune_dist_bloat(dist_dir: str) -> float:
+    """Remove unused DLLs, videoio ffmpeg, extra translations, and unused OCR models. Returns MB saved."""
+    internal = os.path.join(dist_dir, "_internal")
+    saved = 0
+
+    def _rm(path: str) -> None:
+        nonlocal saved
+        if os.path.isfile(path):
+            saved += os.path.getsize(path)
+            os.remove(path)
+        elif os.path.isdir(path):
+            for r, _ds, fs in os.walk(path):
+                for fn in fs:
+                    saved += os.path.getsize(os.path.join(r, fn))
+            shutil.rmtree(path, ignore_errors=True)
+
+    # 1. Unused PP-OCRv6 models (runtime uses PP-OCRv4 mobile only)
+    models_dir = os.path.join(internal, "rapidocr", "models")
+    for unused in ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx", "ch_ppocr_mobile_v2.0_cls_mobile.onnx"):
+        _rm(os.path.join(models_dir, unused))
+
+    # 2. OpenCV videoio ffmpeg DLL (~25MB - we never read/write videos with OpenCV!)
+    for p in glob.glob(os.path.join(internal, "cv2", "opencv_videoio_ffmpeg*.dll")):
+        _rm(p)
+
+    # 3. Unused Pythonwin IDE directory (~6.4MB)
+    _rm(os.path.join(internal, "Pythonwin"))
+
+    # 4. Unused PySide6 translations (keep only zh_CN) & unused Qt6 DLLs
+    trans_dir = os.path.join(internal, "PySide6", "translations")
+    if os.path.isdir(trans_dir):
+        for fn in os.listdir(trans_dir):
+            if "zh_CN" not in fn:
+                _rm(os.path.join(trans_dir, fn))
+
+    unused_qt_dlls = (
+        "Qt6OpenGL*.dll",
+        "Qt6Quick*.dll",
+        "Qt6Qml*.dll",
+        "Qt6Pdf*.dll",
+        "Qt6WebEngine*.dll",
+        "Qt6Multimedia*.dll",
+        "Qt6Sql*.dll",
+        "Qt6Network*.dll",
+        "Qt6Designer*.dll",
+        "opengl32sw.dll",
+        "d3dcompiler_*.dll",
+    )
+    for pat in unused_qt_dlls:
+        for p in glob.glob(os.path.join(internal, "PySide6", pat)):
+            _rm(p)
+
+    return saved / (1024 * 1024)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build StrongholdBGM Windows portable release")
+    parser = argparse.ArgumentParser(description="Build lean StrongholdBGM Windows portable release")
+    parser.add_argument(
+        "--clean-venv",
+        action="store_true",
+        help="Build inside a clean isolated `.venv_build` (recommended for smallest public release size)",
+    )
     parser.add_argument(
         "--with-audio",
         action="store_true",
@@ -31,19 +210,10 @@ def main() -> int:
     args = parser.parse_args()
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
-
-    try:
-        import PyInstaller  # noqa: F401
-    except ImportError:
-        print("[提示] 尚未安装 PyInstaller，请先运行：pip install pyinstaller")
-        return 1
-
-    import rapidocr
-
-    rapidocr_dir = os.path.dirname(rapidocr.__file__)
+    build_py = _ensure_clean_venv(base_dir) if args.clean_venv else sys.executable
 
     cmd = [
-        sys.executable,
+        build_py,
         "-m",
         "PyInstaller",
         "--noconfirm",
@@ -52,7 +222,6 @@ def main() -> int:
         "--onedir",
         "--name",
         "StrongholdBGM",
-        # Hidden imports frequently missed by static analysis
         "--hidden-import",
         "win32timezone",
         "--hidden-import",
@@ -77,10 +246,6 @@ def main() -> int:
         "rapidocr.inference_engine.base",
         "--hidden-import",
         "rapidocr.inference_engine.onnxruntime",
-        "--collect-submodules",
-        "rapidocr.inference_engine.onnxruntime",
-        "--collect-submodules",
-        "rapidocr.cal_rec_boxes",
         "--hidden-import",
         "rapidocr.ch_ppocr_det",
         "--hidden-import",
@@ -89,6 +254,10 @@ def main() -> int:
         "rapidocr.ch_ppocr_cls",
         "--collect-data",
         "rapidocr",
+        "--collect-submodules",
+        "rapidocr.inference_engine.onnxruntime",
+        "--collect-submodules",
+        "rapidocr.cal_rec_boxes",
         "--collect-submodules",
         "rapidocr.ch_ppocr_det",
         "--collect-submodules",
@@ -99,68 +268,17 @@ def main() -> int:
         "qfluentwidgets",
         "--collect-binaries",
         "onnxruntime",
-        # Exclude unused heavy ML / Qt / dev packages from global Python env (saves >2GB!)
-        "--exclude-module",
-        "torch",
-        "--exclude-module",
-        "torchvision",
-        "--exclude-module",
-        "torchaudio",
-        "--exclude-module",
-        "tensorflow",
-        "--exclude-module",
-        "paddle",
-        "--exclude-module",
-        "paddlepaddle",
-        "--exclude-module",
-        "openvino",
-        "--exclude-module",
-        "matplotlib",
-        "--exclude-module",
-        "scipy",
-        "--exclude-module",
-        "pandas",
-        "--exclude-module",
-        "sklearn",
-        "--exclude-module",
-        "IPython",
-        "--exclude-module",
-        "tkinter",
-        "--exclude-module",
-        "pytest",
-        "--exclude-module",
-        "rapidocr.inference_engine.torch",
-        "--exclude-module",
-        "rapidocr.inference_engine.paddle",
-        "--exclude-module",
-        "rapidocr.inference_engine.openvino",
-        "--exclude-module",
-        "rapidocr.inference_engine.tensorrt",
-        "--exclude-module",
-        "PySide6.QtWebEngineCore",
-        "--exclude-module",
-        "PySide6.QtWebEngineWidgets",
-        "--exclude-module",
-        "PySide6.QtWebEngineQuick",
-        "--exclude-module",
-        "PySide6.QtPdf",
-        "--exclude-module",
-        "PySide6.Qt3DCore",
-        "--exclude-module",
-        "PySide6.QtQml",
-        "--exclude-module",
-        "PySide6.QtQuick",
-        "--exclude-module",
-        "yt_dlp",
-        "--exclude-module",
-        "imageio_ffmpeg",
-        os.path.join(base_dir, "app.py"),
     ]
+    for mod in EXCLUDED_MODULES:
+        cmd += ["--exclude-module", mod]
+    cmd.append(os.path.join(base_dir, "app.py"))
 
-    print("Running PyInstaller build...")
+    print(f"Running PyInstaller build using: {build_py}")
     subprocess.run(cmd, check=True, cwd=base_dir)
 
     dist_dir = os.path.join(base_dir, "dist", "StrongholdBGM")
+    saved_mb = _prune_dist_bloat(dist_dir)
+    print(f"[瘦身] 已清理无用 DLL/翻译/模型，节省 {saved_mb:.1f} MB")
 
     # Copy templates/ alongside executable
     dst_tpl = os.path.join(dist_dir, "templates")
@@ -168,7 +286,7 @@ def main() -> int:
         shutil.rmtree(dst_tpl)
     shutil.copytree(os.path.join(base_dir, "templates"), dst_tpl)
 
-    # Copy presets/ (always include default preset; omit raw-m4a example in --with-audio friend bundle)
+    # Copy presets/
     dst_presets = os.path.join(dist_dir, "presets")
     if os.path.exists(dst_presets):
         shutil.rmtree(dst_presets)
@@ -184,14 +302,6 @@ def main() -> int:
     dst_audio = os.path.join(dist_dir, "audio")
     if os.path.exists(dst_audio):
         shutil.rmtree(dst_audio)
-
-    # Prune unused PP-OCRv6 models (runtime uses PP-OCRv4 mobile)
-    dist_models = os.path.join(dist_dir, "_internal", "rapidocr", "models")
-    for unused in ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"):
-        up = os.path.join(dist_models, unused)
-        if os.path.isfile(up):
-            os.remove(up)
-
     if args.with_audio:
         src_audio = os.path.join(base_dir, "audio")
         if os.path.isdir(src_audio):
@@ -205,33 +315,30 @@ def main() -> int:
             os.makedirs(dst_audio, exist_ok=True)
     else:
         os.makedirs(dst_audio, exist_ok=True)
-        note_path = os.path.join(dst_audio, "请把下载好的音乐文件放进这个文件夹.txt")
-        with open(note_path, "w", encoding="utf-8") as f:
+        with open(os.path.join(dst_audio, "请把下载好的音乐文件放进这个文件夹.txt"), "w", encoding="utf-8") as f:
             f.write(
                 "直接把下载好的 .mp3 / .wav / .flac / .ogg 音乐文件放入本文件夹（也可按阶段建子文件夹）。\n"
                 "软件会自动按预设里的文件名匹配，并在「预设与曲库」页提示缺失曲目。\n"
             )
 
-    # Copy AGENT_SETUP.md for AI-assisted one-click setup
+    # Copy AGENT_SETUP.md & Usage note
     agent_doc = os.path.join(base_dir, "AGENT_SETUP.md")
     if os.path.isfile(agent_doc):
         shutil.copy2(agent_doc, os.path.join(dist_dir, "AGENT_SETUP.md"))
 
-    # Add quick friend README inside dist/StrongholdBGM/
-    usage_path = os.path.join(dist_dir, "使用说明.txt")
-    with open(usage_path, "w", encoding="utf-8") as f:
+    with open(os.path.join(dist_dir, "使用说明.txt"), "w", encoding="utf-8") as f:
         f.write(
             "【明日方舟「卫戍协议」动态 BGM 管理器】\n\n"
-            "1. 直接双击 StrongholdBGM.exe 即可启动（无需安装 Python 或其他运行库）。\n"
+            "1. 直接双击 StrongholdBGM.exe 即可启动（支持从桌面快捷方式启动，路径始终以 exe 所在目录为准）。\n"
             "2. 强烈建议在《明日方舟》游戏设置中将「音乐」调为 0，保留「音效」与「语音」。\n"
             "3. 启动软件后点击首页「开始监听」，直接开一局卫戍协议即可自动切换各阶段 BGM。\n"
-            "4. 音频文件放在本目录的 audio 文件夹中，支持在软件内「预设与曲库」自由增删、波形裁剪与导出预设。\n\n"
+            "4. 若开启了「兼容模式：自动压低游戏音量」且程序意外崩溃导致游戏静音：\n"
+            "   - 重新打开本软件即可自动恢复，或点击「听感与过渡」页里的「一键恢复游戏音量」；\n"
+            "   - 也可右键 Windows 右下角喇叭图标 → 打开音量混合器 → 将「明日方舟」音量拉回 100%。\n\n"
             "【懒人福利 · AI Agent 一键配置】\n"
-            "如果你懒得手动折腾换歌、调参数或排查全屏设置，直接把这个文件夹发给你的 AI Agent\n"
-            "（如 Antigravity / Claude Code / Cursor 等），让它读取目录里的 AGENT_SETUP.md 即可帮你一键搞定！\n"
+            "直接把这个文件夹发给你的 AI Agent，让它读取 AGENT_SETUP.md 即可一键配置、换歌或排查！\n"
         )
 
-    # Create portable ZIP archive
     default_zip = "StrongholdBGM_测试版_含音频.zip" if args.with_audio else "StrongholdBGM_开源便携版.zip"
     zip_name = args.zip_name or default_zip
     zip_path = os.path.join(base_dir, "dist", zip_name)
@@ -248,7 +355,7 @@ def main() -> int:
 
     size_mb = os.path.getsize(zip_path) / (1024 * 1024)
     print(f"\n[完成] 便携版目录：{dist_dir}")
-    print(f"[完成] 可直接发送的压缩包：{zip_path} ({size_mb:.1f} MB)")
+    print(f"[完成] 压缩包：{zip_path} ({size_mb:.1f} MB)")
     return 0
 
 

@@ -220,11 +220,14 @@ class AudioFxPage(ScrollArea):
         r_duck.setSpacing(14)
         r_duck_txt = QVBoxLayout()
         r_duck_txt.addWidget(BodyLabel("兼容模式：自动压低游戏进程音量"))
-        r_duck_txt.addWidget(CaptionLabel("默认关闭（推荐直接在游戏内将「音乐」调为 0，以保留技能音效与干员语音）。"))
+        r_duck_txt.addWidget(CaptionLabel("默认关闭（推荐游戏内将「音乐」调为 0）。若意外崩溃导致游戏静音，重新打开本软件会自动恢复，也可点右侧按钮手动恢复。"))
         r_duck.addLayout(r_duck_txt, 1)
         self.duck_switch = SwitchButton()
         self.duck_switch.checkedChanged.connect(self._on_any_changed)
+        btn_restore_vol = PushButton("一键恢复游戏音量")
+        btn_restore_vol.clicked.connect(self._restore_game_vol)
         r_duck.addWidget(self.duck_switch)
+        r_duck.addWidget(btn_restore_vol)
         ld_lay.addLayout(r_duck)
         lay.addWidget(loud_card)
 
@@ -309,6 +312,13 @@ class AudioFxPage(ScrollArea):
                 self.aud_play_btn.setText("停止试听")
             return
         self.ctrl.engine.set_muffled(not st.muffled)
+
+    def _restore_game_vol(self) -> None:
+        ok = self.ctrl.restore_game_volume_now()
+        if ok:
+            InfoBar.success("已恢复游戏音量", "已将明日方舟 Windows 音量混合器恢复至 100%。", position=InfoBarPosition.TOP_RIGHT, duration=2500, parent=self.window())
+        else:
+            InfoBar.info("未检测到游戏音频会话", "请确认明日方舟已启动；也可右键系统托盘喇叭 → 打开音量混合器手动拉回。", position=InfoBarPosition.TOP_RIGHT, duration=3500, parent=self.window())
 
     def _reset_defaults(self) -> None:
         self.ctrl.preset.audio_fx = AudioFxConfig()

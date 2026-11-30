@@ -5,6 +5,7 @@ and optional WASAPI per-process audio ducking for Arknights.
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import threading
 import time
@@ -269,14 +270,91 @@ class ScreenCapturer:
 
 # ---------------------------------------------------------------------------
 # Optional WASAPI Game Audio Controller (compat mode when user keeps in-game music ON)
+# Includes crash-recovery sentinel file so force-kill/crash auto-restores volume on next launch!
 # ---------------------------------------------------------------------------
+def force_restore_process_volume(process_name: str = "arknights.exe", target_vol: float = 1.0) -> bool:
+    """Immediately set Windows WASAPI session volume for `process_name` back to `target_vol`."""
+    try:
+        from pycaw.pycaw import AudioUtilities
+
+        sessions = AudioUtilities.GetAllSessions()
+    except Exception:
+        return False
+
+    pname_target = process_name.lower()
+    restored = False
+    vol_clamped = max(0.05, min(1.0, float(target_vol)))
+    for s in sessions:
+        if not s.Process:
+            continue
+        try:
+            if s.Process.name().lower() == pname_target:
+                s.SimpleAudioVolume.SetMasterVolume(vol_clamped, None)
+                restored = True
+        except Exception:
+            continue
+    return restored
+
+
+def recover_orphaned_game_volume(sentinel_path: str) -> Optional[Tuple[str, float]]:
+    """
+    If a previous run crashed or was killed while game audio was ducked, `.audio_duck_state.json`
+    will still exist. Restore the game's original Windows volume and remove the sentinel file.
+    """
+    if not sentinel_path or not os.path.isfile(sentinel_path):
+        return None
+    try:
+        with open(sentinel_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        pname = str(data.get("process", "arknights.exe"))
+        orig_vol = float(data.get("original_volume", 1.0))
+        if orig_vol <= 0.05:
+            orig_vol = 1.0
+        ok = force_restore_process_volume(pname, orig_vol)
+        try:
+            os.remove(sentinel_path)
+        except Exception:
+            pass
+        return (pname, orig_vol) if ok else None
+    except Exception:
+        try:
+            os.remove(sentinel_path)
+        except Exception:
+            pass
+        return None
+
+
 class GameAudioController:
-    def __init__(self, target_pid: Optional[int] = None, process_name: str = "Arknights.exe") -> None:
+    def __init__(
+        self,
+        target_pid: Optional[int] = None,
+        process_name: str = "Arknights.exe",
+        sentinel_path: Optional[str] = None,
+    ) -> None:
         self.target_pid = target_pid
         self.process_name = process_name.lower()
+        self.sentinel_path = sentinel_path
         self._saved_volume: Optional[float] = None
         self._ducked = False
         self._lock = threading.Lock()
+
+    def _write_sentinel(self, original_vol: float) -> None:
+        if not self.sentinel_path:
+            return
+        try:
+            with open(self.sentinel_path, "w", encoding="utf-8") as f:
+                json.dump({"process": self.process_name, "original_volume": round(original_vol, 4)}, f)
+        except Exception:
+            pass
+
+    def _clear_sentinel(self) -> None:
+        if not self.sentinel_path:
+            return
+        try:
+            if os.path.isfile(self.sentinel_path):
+                os.remove(self.sentinel_path)
+        except Exception:
+            pass
 
     def _find_sessions(self):
         try:
@@ -308,6 +386,7 @@ class GameAudioController:
             cur = float(sessions[0].SimpleAudioVolume.GetMasterVolume())
             self._saved_volume = cur if cur > target_vol + 0.02 else 1.0
             self._ducked = True
+            self._write_sentinel(self._saved_volume)
 
         steps = max(1, int(fade_sec / 0.03))
         for i in range(1, steps + 1):
@@ -322,11 +401,13 @@ class GameAudioController:
     def restore(self, fade_sec: float = 0.5) -> None:
         with self._lock:
             if not self._ducked:
+                self._clear_sentinel()
                 return
             target = self._saved_volume if (self._saved_volume is not None and self._saved_volume > 0.02) else 1.0
             self._ducked = False
             sessions = self._find_sessions()
             if not sessions:
+                self._clear_sentinel()
                 return
             cur = float(sessions[0].SimpleAudioVolume.GetMasterVolume())
 
@@ -336,6 +417,7 @@ class GameAudioController:
                     s.SimpleAudioVolume.SetMasterVolume(max(0.0, min(1.0, target)), None)
                 except Exception:
                     pass
+            self._clear_sentinel()
             return
 
         steps = max(1, int(fade_sec / 0.03))
@@ -347,3 +429,4 @@ class GameAudioController:
                 except Exception:
                     pass
             time.sleep(fade_sec / steps)
+        self._clear_sentinel()

@@ -17,12 +17,20 @@ from typing import Callable, Dict, List, Optional, Tuple
 from PIL import Image
 
 from core.audio_engine import BgmEngine, PlaybackStatus, ResolvedTrack
-from core.capture import GameAudioController, GameWindowInfo, ScreenCapturer, find_game_windows
+from core.capture import (
+    GameAudioController,
+    GameWindowInfo,
+    ScreenCapturer,
+    find_game_windows,
+    force_restore_process_volume,
+    recover_orphaned_game_volume,
+)
 from core.presets import (
     PHASE_ORDER,
     Preset,
     PresetMatchReport,
     UserConfig,
+    resolve_app_path,
     resolve_preset_tracks,
 )
 from core.recognizer import HybridRecognizer, ScreenSignal
@@ -44,16 +52,22 @@ class MonitorSnapshot:
 
 class AppController:
     def __init__(self, base_dir: str) -> None:
-        self.base_dir = base_dir
-        self.config_path = os.path.join(base_dir, "user_config.json")
-        self.presets_dir = os.path.join(base_dir, "presets")
-        self.templates_dir = os.path.join(base_dir, "templates")
+        self.base_dir = os.path.abspath(base_dir)
+        self.config_path = os.path.join(self.base_dir, "user_config.json")
+        self.duck_sentinel_path = os.path.join(self.base_dir, ".audio_duck_state.json")
+        self.presets_dir = os.path.join(self.base_dir, "presets")
+        self.templates_dir = os.path.join(self.base_dir, "templates")
         os.makedirs(self.presets_dir, exist_ok=True)
 
-        self.user_config = UserConfig.load(self.config_path, base_dir)
+        # Auto-recover game volume if a previous run crashed/was force-killed while ducking
+        recover_orphaned_game_volume(self.duck_sentinel_path)
+
+        self.user_config = UserConfig.load(self.config_path, self.base_dir)
         self.preset: Preset = self._load_initial_preset()
         self._saved_preset_snapshot: str = self._serialize_preset()
-        self.match_report: PresetMatchReport = resolve_preset_tracks(self.preset, self.user_config.music_dir)
+        self.match_report: PresetMatchReport = resolve_preset_tracks(
+            self.preset, self.user_config.music_dir, base_dir=self.base_dir
+        )
 
         self.engine = BgmEngine(fx=self.preset.audio_fx)
         self.engine.start_device()
@@ -165,11 +179,22 @@ class AppController:
 
     def refresh_preset_binding(self) -> PresetMatchReport:
         """Re-scan music_dir against current preset and push updated FX/tracks into BgmEngine."""
-        self.match_report = resolve_preset_tracks(self.preset, self.user_config.music_dir)
+        resolved_dir = resolve_app_path(self.user_config.music_dir, self.base_dir)
+        self.match_report = resolve_preset_tracks(self.preset, resolved_dir, base_dir=self.base_dir)
         self._sync_engine_library()
         self.engine.apply_audio_fx(self.preset.audio_fx)
         self.sm.update_preset(self.preset)
         return self.match_report
+
+    def restore_game_volume_now(self) -> bool:
+        """Manual rescue action to restore Arknights / target process Windows audio session to 100%."""
+        if self._game_audio is not None:
+            self._game_audio.restore(fade_sec=0.0)
+        pname = self.user_config.target_process.strip() or "Arknights.exe"
+        ok = force_restore_process_volume(pname, 1.0)
+        if not ok and pname.lower() != "arknights.exe":
+            ok = force_restore_process_volume("Arknights.exe", 1.0)
+        return ok
 
     def apply_fx_live(self) -> None:
         self.engine.apply_audio_fx(self.preset.audio_fx)
@@ -259,7 +284,11 @@ class AppController:
                     if self._game_audio is None or self._game_audio.target_pid != win.pid:
                         if self._game_audio is not None:
                             self._game_audio.restore(fade_sec=0.0)
-                        self._game_audio = GameAudioController(target_pid=win.pid, process_name=win.process_name)
+                        self._game_audio = GameAudioController(
+                            target_pid=win.pid,
+                            process_name=win.process_name,
+                            sentinel_path=self.duck_sentinel_path,
+                        )
 
                 self._capturer.mode = self.user_config.capture_mode
                 frame = self._capturer.capture(win)

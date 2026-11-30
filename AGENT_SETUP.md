@@ -49,8 +49,8 @@ StrongholdBGM/
 ```
 
 字段说明：
-- `music_dir`：音乐文件夹路径（建议使用当前目录下的 `audio` 绝对路径，或留空由程序自动指向同级 `audio/`）。支持递归扫描 `.mp3` / `.wav` / `.flac` / `.ogg`。
-- `active_preset_path`：当前激活的预设 `.json` 路径（默认指向 `presets/lol_worlds_default.json`）。
+- `music_dir`：音乐文件夹路径（所有相对路径如 `./audio` 均严格以 **`StrongholdBGM.exe` 所在目录**为基准解析，不受快捷方式工作目录影响；留空也自动指向同级 `audio/`）。支持递归扫描 `.mp3` / `.wav` / `.flac` / `.ogg`。
+- `active_preset_path`：当前激活的预设 `.json` 路径（同样以 `StrongholdBGM.exe` 所在目录为基准解析，默认指向 `presets/lol_worlds_default.json`）。
 - `theme`：`"auto"`（跟随系统）| `"light"`（浅色）| `"dark"`（深色）。
 - `capture_mode`：
   - `"auto"`（推荐：窗口化优先 `PrintWindow`，全屏自动切 `MSS`）
@@ -136,7 +136,7 @@ StrongholdBGM/
    - `gain_db`：单曲音量微调（`-12.0` ~ `+12.0`）。
 4. **声音协作（`audio_fx.duck_game_audio`）**：
    - 推荐保持 `false`，并提示用户在《明日方舟》设置里把「音乐」拉到 `0`（保留技能音效与干员语音）。
-   - 如果用户不想改游戏设置，可把 `duck_game_audio` 改为 `true`（`duck_game_vol: 0.0` 或 `0.1`），程序会自动通过 Windows WASAPI 压低游戏进程音量，退出时自动恢复。
+   - 如果用户不想改游戏设置，可把 `duck_game_audio` 改为 `true`（`duck_game_vol: 0.0` 或 `0.1`），程序会自动通过 Windows WASAPI 压低游戏进程音量，退出时自动恢复；**即使程序意外崩溃或被强杀，下次重新打开本软件也会通过 `.audio_duck_state.json` 自动恢复游戏音量**（也可点击「听感与过渡」页的「一键恢复游戏音量」，或右键系统右下角喇叭 → 打开音量混合器手动把明日方舟拉回 100%）。
 
 ---
 

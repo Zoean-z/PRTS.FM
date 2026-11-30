@@ -39,7 +39,11 @@ python app.py
 
 ### 3. 打包免安装便携版 `.exe`
 ```bash
-pip install pyinstaller
-python build_release.py
+# 推荐：使用 --clean-venv 在纯净虚拟环境中打包，自动剔除无关依赖、体积减半
+python build_release.py --clean-venv
 ```
 生成目录位于 `dist/StrongholdBGM/`（默认不包含任何版权音频文件，方便开源发布与社区分享预设 `.json`）。
+
+### 4. 常见问题
+- **快捷键/桌面快捷方式启动**：所有相对路径（如 `./audio`、`./presets/...`）均严格以 `StrongholdBGM.exe` 所在目录为基准解析，从任意位置通过快捷方式启动都能正常找到曲库。
+- **兼容模式意外崩溃后游戏没声音**：重新打开本软件会自动检测 `.audio_duck_state.json` 并恢复游戏音量；也可以点击「听感与过渡」页的「一键恢复游戏音量」，或右键 Windows 任务栏右下角喇叭 → 打开音量混合器 → 将「明日方舟」拉回 100%。

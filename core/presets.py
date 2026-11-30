@@ -273,21 +273,40 @@ def index_music_directory(music_dir: str) -> Tuple[Dict[str, str], Dict[str, str
     return by_name, by_stem, by_norm
 
 
+def resolve_app_path(path_str: str, base_dir: str) -> str:
+    """
+    Resolve a user/preset path strictly relative to `base_dir` (the .exe / app root directory),
+    NEVER relative to the process's current working directory (so shortcuts always work).
+    """
+    if not path_str or not path_str.strip():
+        return ""
+    p = os.path.expanduser(path_str.strip())
+    if os.path.isabs(p):
+        return os.path.normpath(p)
+    return os.path.normpath(os.path.join(base_dir, p))
+
+
 def match_track_file(
     file_spec: str,
     music_dir: str,
     index: Optional[Tuple[Dict[str, str], Dict[str, str], Dict[str, str]]] = None,
+    base_dir: Optional[str] = None,
 ) -> Optional[str]:
-    """Resolve a TrackEntry.file against direct path or scanned `music_dir`."""
+    """Resolve a TrackEntry.file against direct path, `music_dir`, or `base_dir` (never CWD)."""
     if not file_spec:
         return None
-    # 1. Direct existing path (absolute or relative to music_dir)
-    if os.path.isfile(file_spec):
-        return os.path.abspath(file_spec)
+    # 1. Absolute path
+    if os.path.isabs(file_spec) and os.path.isfile(file_spec):
+        return os.path.normpath(file_spec)
+    # 2. Relative to music_dir or base_dir
     if music_dir:
-        joined = os.path.join(music_dir, file_spec)
+        joined = os.path.normpath(os.path.join(music_dir, file_spec))
         if os.path.isfile(joined):
-            return os.path.abspath(joined)
+            return joined
+    if base_dir:
+        joined = resolve_app_path(file_spec, base_dir)
+        if joined and os.path.isfile(joined):
+            return joined
 
     by_name, by_stem, by_norm = index if index is not None else index_music_directory(music_dir)
     base = os.path.basename(file_spec)
@@ -315,9 +334,10 @@ class PresetMatchReport:
     matched_tracks: int
 
 
-def resolve_preset_tracks(preset: Preset, music_dir: str) -> PresetMatchReport:
+def resolve_preset_tracks(preset: Preset, music_dir: str, base_dir: Optional[str] = None) -> PresetMatchReport:
     preset.ensure_all_phases()
-    idx = index_music_directory(music_dir)
+    eff_music_dir = resolve_app_path(music_dir, base_dir) if (music_dir and base_dir) else music_dir
+    idx = index_music_directory(eff_music_dir)
     resolved: Dict[Tuple[str, int], Optional[str]] = {}
     missing_seen: List[str] = []
     total = 0
@@ -327,7 +347,7 @@ def resolve_preset_tracks(preset: Preset, music_dir: str) -> PresetMatchReport:
         pcfg = preset.phases[pid]
         for i, trk in enumerate(pcfg.tracks):
             total += 1
-            path = match_track_file(trk.file, music_dir, idx)
+            path = match_track_file(trk.file, eff_music_dir, idx, base_dir=base_dir)
             resolved[(pid, i)] = path
             if path:
                 matched += 1
@@ -374,13 +394,19 @@ class UserConfig:
             except Exception:
                 pass
 
-        # Always ensure a ready-to-use `audio/` folder exists inside the app directory
+        # Resolve any relative paths strictly against `base_dir` (.exe directory), never CWD!
         default_audio_dir = os.path.join(base_dir, "audio")
         os.makedirs(default_audio_dir, exist_ok=True)
-        if not cfg.music_dir or not os.path.isdir(cfg.music_dir):
+        resolved_music = resolve_app_path(cfg.music_dir, base_dir) if cfg.music_dir else ""
+        if resolved_music and os.path.isdir(resolved_music):
+            cfg.music_dir = resolved_music
+        else:
             cfg.music_dir = default_audio_dir
 
-        if not cfg.active_preset_path or not os.path.isfile(cfg.active_preset_path):
+        resolved_preset = resolve_app_path(cfg.active_preset_path, base_dir) if cfg.active_preset_path else ""
+        if resolved_preset and os.path.isfile(resolved_preset):
+            cfg.active_preset_path = resolved_preset
+        else:
             default_preset = os.path.join(base_dir, "presets", "lol_worlds_default.json")
             if os.path.isfile(default_preset):
                 cfg.active_preset_path = default_preset

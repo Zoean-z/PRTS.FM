@@ -9,6 +9,7 @@ audio_raw/
 
 # Local user runtime config & debug outputs
 user_config.json
+.audio_duck_state.json
 debug_capture.png
 
 # Python & build artifacts
@@ -16,6 +17,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv_build/
 venv/
 build/
 dist/
