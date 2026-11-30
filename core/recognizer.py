@@ -73,8 +73,10 @@ OUTSIDE_KEYWORDS = (
     "招募",
 )
 MODE_KEYWORDS = ("极速模拟", "绝境模拟", "险境模拟", "终极模拟", "标准模拟", "独立模拟")
+TRANSITION_BANNER_KEYWORDS = ("卫戍成功", "卫戍失败", "作战成功", "行动成功", "完美作战")
 BATTLE_COUNTER_RE = re.compile(r"^\d{1,3}\s*/\s*\d{1,3}$")
-ROUND_INLINE_RE = re.compile(r"回合\s*(\d{1,2}(?!\s*/)|[?？]{1,2})")
+ROUND_INLINE_RE = re.compile(r"回合\s*(\d{1,2}(?!\s*/)|[?？]{2})")
+DOUBLE_QMARK_RE = re.compile(r"[?？]{2}")
 
 
 class HybridRecognizer:
@@ -194,6 +196,11 @@ class HybridRecognizer:
             if ok in joined:
                 return ScreenSignal(kind="OUTSIDE", detail=ok, mode_name=mode_name, raw_texts=texts)
 
+        # Ignore wave-clear banners ("卫戍成功" etc.) so animation glitches never misfire phase switches
+        for bk in TRANSITION_BANNER_KEYWORDS:
+            if bk in joined:
+                return ScreenSignal(kind="UNKNOWN", detail=f"过场({bk})", mode_name=mode_name, raw_texts=texts)
+
         for dk in DECISION_KEYWORDS:
             if dk in joined:
                 return ScreenSignal(kind="DECISION", detail=dk, mode_name=mode_name, raw_texts=texts)
@@ -204,7 +211,7 @@ class HybridRecognizer:
         m_inline = ROUND_INLINE_RE.search(joined)
         if m_inline:
             tok = m_inline.group(1)
-            if "?" in tok or "？" in tok:
+            if DOUBLE_QMARK_RE.search(tok):
                 is_hidden = True
             elif tok.isdigit():
                 v = int(tok)
@@ -216,7 +223,7 @@ class HybridRecognizer:
                 t_clean = t.strip()
                 if "回合" in t_clean and i + 1 < len(texts):
                     nxt = texts[i + 1].strip()
-                    if "?" in nxt or "？" in nxt:
+                    if DOUBLE_QMARK_RE.search(nxt):
                         is_hidden = True
                         break
                     elif nxt.isdigit():
@@ -227,7 +234,7 @@ class HybridRecognizer:
 
         if not is_hidden and round_num is None and ("回合" in joined or "休息" in joined):
             for t in texts:
-                if "??" in t or "？？" in t or "？?" in t or "?？" in t:
+                if DOUBLE_QMARK_RE.search(t):
                     is_hidden = True
                     break
 

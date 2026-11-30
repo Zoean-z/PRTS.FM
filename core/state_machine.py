@@ -70,20 +70,29 @@ class StrongholdStateMachine:
             return int(self.preset.rules.boss_round_fast)
         return int(self.preset.rules.boss_round_default)
 
-    def _classify_target(self, sig: ScreenSignal) -> Tuple[Optional[str], Optional[bool]]:
-        if sig.mode_name:
-            self.mode_name = sig.mode_name
+    def _can_enter_hidden_tier(self) -> bool:
+        """
+        Hidden Boss ('回合 ??') only appears AFTER Boss round in non-fast modes
+        (or if the app was launched mid-Hidden-Boss while phase == 'idle').
+        """
+        if self.mode_name == "极速模拟":
+            return False
+        if self.phase in ("idle", "boss_prep", "boss_battle", "hidden_prep", "hidden_battle"):
+            return True
+        if self.last_round_num is not None and self.last_round_num >= self.boss_round:
+            return True
+        return False
 
+    def _classify_target(self, sig: ScreenSignal) -> Tuple[Optional[str], Optional[bool]]:
+        """
+        Pure (side-effect-free!) classification of target (phase, muffled).
+        Memory fields (last_round_num, in_hidden_tier) are ONLY updated after hysteresis confirms,
+        so a single glitchy OCR frame can NEVER permanently latch hidden_tier or wrong rounds.
+        """
         if sig.kind == "BP_SELECT":
-            self.last_round_num = None
-            self.in_hidden_tier = False
-            self._last_track_by_phase.pop("boss_prep", None)
             return "bp", False
 
         if sig.kind == "VICTORY":
-            self.last_round_num = None
-            self.in_hidden_tier = False
-            self._last_track_by_phase.pop("boss_prep", None)
             return "victory", False
 
         if sig.kind == "OUTSIDE":
@@ -95,23 +104,18 @@ class StrongholdStateMachine:
             return "prep", True
 
         if sig.kind in ("PREP", "BATTLE"):
-            if sig.is_hidden_round:
-                self.in_hidden_tier = True
-            elif sig.round_num is not None:
-                self.last_round_num = sig.round_num
-                if sig.round_num <= 2:
-                    self.in_hidden_tier = False
-                    self._last_track_by_phase.pop("boss_prep", None)
-
-            is_hidden = sig.is_hidden_round or self.in_hidden_tier
-            is_boss = (not is_hidden) and (
-                (sig.round_num is not None and sig.round_num >= self.boss_round)
-                or (
-                    sig.round_num is None
-                    and self.last_round_num is not None
-                    and self.last_round_num >= self.boss_round
+            # Clear numeric round (1..boss_round) overrides any stale hidden state
+            if sig.round_num is not None:
+                is_hidden = False
+                is_boss = sig.round_num >= self.boss_round
+            elif sig.is_hidden_round and self._can_enter_hidden_tier():
+                is_hidden = True
+                is_boss = False
+            else:
+                is_hidden = self.in_hidden_tier
+                is_boss = (not is_hidden) and (
+                    self.last_round_num is not None and self.last_round_num >= self.boss_round
                 )
-            )
 
             if sig.kind == "PREP":
                 if is_hidden:
@@ -162,6 +166,16 @@ class StrongholdStateMachine:
             return None
 
         self._outside_count = 0
+        if sig.mode_name:
+            self.mode_name = sig.mode_name
+
+        # Safely update numeric round memory when OCR reads a valid round in-phase
+        if sig.kind in ("PREP", "BATTLE") and sig.round_num is not None:
+            self.last_round_num = sig.round_num
+            self.in_hidden_tier = False
+            if sig.round_num <= 2:
+                self._last_track_by_phase.pop("boss_prep", None)
+
         target_phase, target_muffled = self._classify_target(sig)
         if target_phase is None or target_muffled is None:
             return None
@@ -181,6 +195,9 @@ class StrongholdStateMachine:
         needed = self.enter_confirm_frames
         if target_phase == self.phase and target_muffled != self.muffled:
             needed = max(1, self.enter_confirm_frames - 1)
+        elif target_phase in ("hidden_prep", "hidden_battle") and not self.in_hidden_tier:
+            # Require 1 extra confirmation frame before latching into Hidden Boss tier
+            needed = self.enter_confirm_frames + 1
 
         if self._candidate_count < needed:
             return None
@@ -190,6 +207,16 @@ class StrongholdStateMachine:
         self.muffled = target_muffled
         self._candidate_key = None
         self._candidate_count = 0
+
+        # Commit match-sequence memory ONLY after hysteresis confirms the transition
+        if target_phase in ("bp", "victory"):
+            self.last_round_num = None
+            self.in_hidden_tier = False
+            self._last_track_by_phase.pop("boss_prep", None)
+        elif target_phase in ("hidden_prep", "hidden_battle"):
+            self.in_hidden_tier = True
+        elif target_phase in ("prep", "battle", "boss_prep", "boss_battle"):
+            self.in_hidden_tier = False
 
         # Same phase: toggle LPF muffle smoothly without restarting song
         if target_phase == old_phase:
