@@ -22,6 +22,7 @@ from qfluentwidgets import (
 from core.capture import enable_dpi_awareness
 from core.controller import AppController
 from gui.audio_fx_page import AudioFxPage
+from gui.guide_dialog import GuideDialog
 from gui.home_page import HomePage
 from gui.presets_page import PresetsPage
 from gui.settings_page import SettingsPage
@@ -85,10 +86,18 @@ class MainWindow(FluentWindow):
         self.audio_fx_page.fxChanged.connect(self.home_page.refresh_summary)
         self.settings_page.themeChanged.connect(self._on_theme_changed)
 
-        # Left navigation rail (minimal 4 items)
+        # Left navigation rail (minimal items + quick Onboarding Guide shortcut)
         self.addSubInterface(self.home_page, FluentIcon.MUSIC, "正在播放")
         self.addSubInterface(self.presets_page, FluentIcon.LIBRARY, "预设与曲库")
         self.addSubInterface(self.audio_fx_page, FluentIcon.MIX_VOLUMES, "听感与过渡")
+        self.navigationInterface.addItem(
+            routeKey="onboardingGuide",
+            icon=FluentIcon.HELP,
+            text="新手向导",
+            onClick=self.open_guide_dialog,
+            selectable=False,
+            position=NavigationItemPosition.BOTTOM,
+        )
         self.addSubInterface(
             self.settings_page,
             FluentIcon.SETTING,
@@ -99,9 +108,29 @@ class MainWindow(FluentWindow):
         self.navigationInterface.setExpandWidth(185)
         self._setup_tray()
 
-        # Check initial preset missing tracks after window shows
-        if self.ctrl.match_report.missing_files:
+        # First-run onboarding guide (or missing-tracks prompt if already onboarded)
+        if not self.ctrl.user_config.onboarding_done:
+            QTimer.singleShot(450, self._show_first_run_guide)
+        elif self.ctrl.match_report.missing_files:
             QTimer.singleShot(500, lambda: self.presets_page._show_missing_prompt_if_needed(self.ctrl.match_report))
+
+    def _show_first_run_guide(self) -> None:
+        self.open_guide_dialog()
+        if self.ctrl.match_report.missing_files:
+            self.presets_page._show_missing_prompt_if_needed(self.ctrl.match_report)
+
+    def open_guide_dialog(self) -> None:
+        mdir = self.ctrl.user_config.music_dir or os.path.join(self.ctrl.base_dir, "audio")
+        dlg = GuideDialog(
+            music_dir=mdir,
+            dont_show_again_checked=True,
+            on_open_audio_dir=self.presets_page._open_music_dir,
+            parent=self,
+        )
+        dlg.exec()
+        if dlg.dont_show_again and not self.ctrl.user_config.onboarding_done:
+            self.ctrl.user_config.onboarding_done = True
+            self.ctrl.save_user_config()
 
     def _on_preset_changed(self) -> None:
         self.home_page.refresh_summary()

@@ -33,9 +33,9 @@ PHASE_LABELS: Dict[str, str] = {pid: label for pid, label, _ in PHASE_ORDER}
 PHASE_DESCS: Dict[str, str] = {pid: desc for pid, _, desc in PHASE_ORDER}
 
 PLAY_MODE_OPTIONS: List[Tuple[str, str]] = [
-    ("resume_sequential", "列表续播循环（播完顺切）"),
-    ("random_restart", "每次进入随机切歌"),
-    ("fixed_restart", "固定曲目每次从头播"),
+    ("resume_sequential", "列表循环（断点续播）"),
+    ("random_restart", "每次随机重播"),
+    ("fixed_restart", "单曲从头循环"),
 ]
 
 
@@ -355,6 +355,7 @@ class UserConfig:
     fps: float = 3.0
     minimize_to_tray: bool = True
     target_process: str = ""
+    onboarding_done: bool = False
 
     def save(self, path: str) -> None:
         with open(path, "w", encoding="utf-8") as f:
@@ -372,15 +373,11 @@ class UserConfig:
             except Exception:
                 pass
 
-        # Smart first-run defaults
-        if not cfg.music_dir:
-            for candidate in (
-                os.path.join(base_dir, "audio"),
-                os.path.join(base_dir, "music"),
-            ):
-                if os.path.isdir(candidate):
-                    cfg.music_dir = candidate
-                    break
+        # Always ensure a ready-to-use `audio/` folder exists inside the app directory
+        default_audio_dir = os.path.join(base_dir, "audio")
+        os.makedirs(default_audio_dir, exist_ok=True)
+        if not cfg.music_dir or not os.path.isdir(cfg.music_dir):
+            cfg.music_dir = default_audio_dir
 
         if not cfg.active_preset_path or not os.path.isfile(cfg.active_preset_path):
             default_preset = os.path.join(base_dir, "presets", "lol_worlds_default.json")

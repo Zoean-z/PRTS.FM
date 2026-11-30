@@ -1,7 +1,10 @@
 """
 Visual Waveform Non-Destructive Audio Trimmer Dialog.
-Allows users to visually drag start/end handles on the song's real waveform,
-enter exact timestamps, adjust per-track gain, and audition start/end segments live.
+Features:
+- Interactive waveform with draggable start/end handles and live playhead
+- Active-handle highlighting + Keyboard Left/Right arrow fine-tuning (±0.1s, Shift+Arrow ±1.0s)
+- Spacebar shortcut to toggle Play/Pause audition
+- Zero file modification, zero ffmpeg required
 """
 from __future__ import annotations
 
@@ -9,7 +12,7 @@ import os
 from typing import List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
+from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -22,6 +25,7 @@ from qfluentwidgets import (
     CaptionLabel,
     CheckBox,
     DoubleSpinBox,
+    FluentIcon,
     LineEdit,
     PrimaryPushButton,
     PushButton,
@@ -41,21 +45,24 @@ def fmt_mmss(sec: float) -> str:
 
 
 class WaveformWidget(QWidget):
-    """Interactive waveform widget with draggable start/end handles and live playhead."""
+    """Interactive waveform widget with active-handle tracking and live playhead."""
 
     rangeChanged = Signal(float, float)
+    activeHandleChanged = Signal(str)  # "start" | "end"
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setMinimumHeight(110)
+        self.setMinimumHeight(118)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self.duration: float = 1.0
         self.peaks: List[float] = []
         self.start_sec: float = 0.0
         self.end_sec: float = 1.0
         self.playhead_sec: Optional[float] = None
-        self._dragging: Optional[str] = None  # "start" | "end" | None
+        self.active_handle: str = "start"  # tracks last-moved handle for arrow-key fine-tuning
+        self._dragging: Optional[str] = None
 
     def set_waveform(self, duration: float, peaks: List[float], start_sec: float, end_sec: float) -> None:
         self.duration = max(0.1, duration)
@@ -69,17 +76,31 @@ class WaveformWidget(QWidget):
         self.end_sec = max(self.start_sec + 0.2, min(self.duration, end_sec))
         self.update()
 
+    def set_active_handle(self, which: str) -> None:
+        if which in ("start", "end") and self.active_handle != which:
+            self.active_handle = which
+            self.activeHandleChanged.emit(which)
+            self.update()
+
+    def nudge_active_handle(self, delta_sec: float) -> None:
+        if self.active_handle == "start":
+            self.start_sec = round(max(0.0, min(self.end_sec - 0.3, self.start_sec + delta_sec)), 2)
+        else:
+            self.end_sec = round(max(self.start_sec + 0.3, min(self.duration, self.end_sec + delta_sec)), 2)
+        self.update()
+        self.rangeChanged.emit(self.start_sec, self.end_sec)
+
     def set_playhead(self, sec: Optional[float]) -> None:
         self.playhead_sec = sec
         self.update()
 
     def _x_for_sec(self, sec: float) -> float:
-        pad = 10.0
+        pad = 12.0
         usable = max(1.0, self.width() - 2 * pad)
         return pad + (sec / max(0.1, self.duration)) * usable
 
     def _sec_for_x(self, x: float) -> float:
-        pad = 10.0
+        pad = 12.0
         usable = max(1.0, self.width() - 2 * pad)
         ratio = max(0.0, min(1.0, (x - pad) / usable))
         return ratio * self.duration
@@ -87,13 +108,13 @@ class WaveformWidget(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        self.setFocus()
         x = event.position().x()
         sx = self._x_for_sec(self.start_sec)
         ex = self._x_for_sec(self.end_sec)
-        if abs(x - sx) <= abs(x - ex):
-            self._dragging = "start"
-        else:
-            self._dragging = "end"
+        which = "start" if abs(x - sx) <= abs(x - ex) else "end"
+        self._dragging = which
+        self.set_active_handle(which)
         self._apply_drag(x)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -106,9 +127,9 @@ class WaveformWidget(QWidget):
     def _apply_drag(self, x: float) -> None:
         sec = round(self._sec_for_x(x), 1)
         if self._dragging == "start":
-            self.start_sec = max(0.0, min(self.end_sec - 0.5, sec))
+            self.start_sec = max(0.0, min(self.end_sec - 0.3, sec))
         elif self._dragging == "end":
-            self.end_sec = max(self.start_sec + 0.5, min(self.duration, sec))
+            self.end_sec = max(self.start_sec + 0.3, min(self.duration, sec))
         self.update()
         self.rangeChanged.emit(self.start_sec, self.end_sec)
 
@@ -121,8 +142,9 @@ class WaveformWidget(QWidget):
         bar_dim = QColor("#3D4450") if dark else QColor("#CBD2DC")
         bar_active = QColor("#10B981") if dark else QColor("#0E9F8B")
         sel_fill = QColor(16, 185, 129, 34) if dark else QColor(14, 159, 139, 32)
-        handle_col = QColor("#34D399") if dark else QColor("#0D9488")
-        play_col = QColor("#F59E0B")
+        idle_handle = QColor("#64748B") if dark else QColor("#64748B")
+        active_handle = QColor("#F59E0B")  # bright amber highlights whichever handle arrow keys will nudge!
+        play_col = QColor("#3B82F6")
 
         w, h = self.width(), self.height()
         p.setPen(Qt.PenStyle.NoPen)
@@ -132,18 +154,16 @@ class WaveformWidget(QWidget):
         sx = self._x_for_sec(self.start_sec)
         ex = self._x_for_sec(self.end_sec)
 
-        # Highlighted active region
         p.setBrush(sel_fill)
         p.drawRect(int(sx), 4, max(1, int(ex - sx)), h - 8)
 
-        # Waveform bars
         if self.peaks:
             n = len(self.peaks)
-            pad = 10.0
+            pad = 12.0
             usable = max(1.0, w - 2 * pad)
             step = usable / n
             mid_y = h / 2.0
-            max_bar_h = (h - 24) / 2.0
+            max_bar_h = (h - 26) / 2.0
             for i, pk in enumerate(self.peaks):
                 bx = pad + (i + 0.5) * step
                 bh = max(2.0, pk * max_bar_h)
@@ -151,21 +171,24 @@ class WaveformWidget(QWidget):
                 p.setPen(QPen(bar_active if in_sel else bar_dim, max(1.5, step * 0.55)))
                 p.drawLine(int(bx), int(mid_y - bh), int(bx), int(mid_y + bh))
 
-        # Start & End handle lines
-        p.setPen(QPen(handle_col, 2.5))
+        # Start handle (highlighted in amber if active)
+        s_col = active_handle if self.active_handle == "start" else idle_handle
+        e_col = active_handle if self.active_handle == "end" else idle_handle
+
+        p.setPen(QPen(s_col, 3.0 if self.active_handle == "start" else 2.0))
         p.drawLine(int(sx), 4, int(sx), h - 4)
+        p.setPen(QPen(e_col, 3.0 if self.active_handle == "end" else 2.0))
         p.drawLine(int(ex), 4, int(ex), h - 4)
 
-        # Handle caps
-        p.setBrush(handle_col)
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawRoundedRect(int(sx - 4), 2, 8, 14, 3, 3)
-        p.drawRoundedRect(int(ex - 4), h - 16, 8, 14, 3, 3)
+        p.setBrush(s_col)
+        p.drawRoundedRect(int(sx - 5), 2, 10, 16, 4, 4)
+        p.setBrush(e_col)
+        p.drawRoundedRect(int(ex - 5), h - 18, 10, 16, 4, 4)
 
-        # Live playhead
         if self.playhead_sec is not None:
             px = self._x_for_sec(self.playhead_sec)
-            p.setPen(QPen(play_col, 2.0))
+            p.setPen(QPen(play_col, 2.2))
             p.drawLine(int(px), 4, int(px), h - 4)
 
 
@@ -182,7 +205,7 @@ class TrimmerDialog(QDialog):
         self.entry = entry
         self.resolved_path = resolved_path
         self.setWindowTitle(f"无损片段裁剪 - {entry.display_name}")
-        self.resize(680, 410)
+        self.resize(700, 455)
 
         dark = isDarkTheme()
         self.setStyleSheet(
@@ -202,12 +225,23 @@ class TrimmerDialog(QDialog):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 20, 22, 20)
-        root.setSpacing(14)
+        root.setSpacing(12)
 
-        title = SubtitleLabel(f"✂ 无损片段裁剪（不改动原文件）")
-        sub = CaptionLabel(f"源文件：{os.path.basename(resolved_path)} · 总时长 {fmt_mmss(self.duration)}")
-        root.addWidget(title)
-        root.addWidget(sub)
+        hdr = QHBoxLayout()
+        hdr_col = QVBoxLayout()
+        hdr_col.setSpacing(2)
+        hdr_col.addWidget(SubtitleLabel("✂ 无损片段裁剪（不改动原文件）"))
+        hdr_col.addWidget(CaptionLabel(f"源文件：{os.path.basename(resolved_path)} · 总时长 {fmt_mmss(self.duration)}"))
+        hdr.addLayout(hdr_col, 1)
+
+        self.active_badge = QLabel("当前方向键微调：起始点")
+        self.active_badge.setStyleSheet(
+            "QLabel { background: rgba(245, 158, 11, 0.16); color: #D97706; "
+            "border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 10px; "
+            "padding: 3px 10px; font-size: 12px; font-weight: 600; }"
+        )
+        hdr.addWidget(self.active_badge)
+        root.addLayout(hdr)
 
         # Display name row
         name_row = QHBoxLayout()
@@ -222,7 +256,11 @@ class TrimmerDialog(QDialog):
         self.wave = WaveformWidget()
         self.wave.set_waveform(self.duration, peaks, init_start, init_end)
         self.wave.rangeChanged.connect(self._on_wave_drag)
+        self.wave.activeHandleChanged.connect(self._on_active_handle_changed)
         root.addWidget(self.wave)
+
+        kb_hint = CaptionLabel("⌨ 键盘微调：拖动或点击波形起点/终点后，按 ← / → 微调 ±0.1秒（按住 Shift ±1.0秒），空格键播放/暂停")
+        root.addWidget(kb_hint)
 
         # Numeric range & gain controls
         ctrl_row = QHBoxLayout()
@@ -231,21 +269,21 @@ class TrimmerDialog(QDialog):
         ctrl_row.addWidget(BodyLabel("起始(秒)"))
         self.start_spin = DoubleSpinBox()
         self.start_spin.setFixedWidth(115)
-        self.start_spin.setRange(0.0, max(0.0, self.duration - 0.5))
+        self.start_spin.setRange(0.0, max(0.0, self.duration - 0.3))
         self.start_spin.setDecimals(1)
-        self.start_spin.setSingleStep(0.5)
+        self.start_spin.setSingleStep(0.1)
         self.start_spin.setValue(init_start)
-        self.start_spin.valueChanged.connect(self._on_spin_changed)
+        self.start_spin.valueChanged.connect(self._on_start_spin_changed)
         ctrl_row.addWidget(self.start_spin)
 
         ctrl_row.addWidget(BodyLabel("结束(秒)"))
         self.end_spin = DoubleSpinBox()
         self.end_spin.setFixedWidth(115)
-        self.end_spin.setRange(0.5, self.duration)
+        self.end_spin.setRange(0.3, self.duration)
         self.end_spin.setDecimals(1)
-        self.end_spin.setSingleStep(0.5)
+        self.end_spin.setSingleStep(0.1)
         self.end_spin.setValue(init_end)
-        self.end_spin.valueChanged.connect(self._on_spin_changed)
+        self.end_spin.valueChanged.connect(self._on_end_spin_changed)
         ctrl_row.addWidget(self.end_spin)
 
         self.to_end_chk = CheckBox("到曲尾")
@@ -263,25 +301,31 @@ class TrimmerDialog(QDialog):
         self.gain_spin.setValue(float(entry.gain_db))
         ctrl_row.addWidget(self.gain_spin)
         ctrl_row.addStretch(1)
-
         root.addLayout(ctrl_row)
 
         self.range_info = CaptionLabel("")
         self._update_range_info()
         root.addWidget(self.range_info)
 
-        # Audition buttons
+        # Audition + quick nudge buttons
         aud_row = QHBoxLayout()
-        aud_row.setSpacing(10)
-        btn_start = PushButton("▶ 试听开头")
-        btn_start.clicked.connect(self._preview_start)
-        btn_end = PushButton("▶ 试听结尾前 5 秒")
+        aud_row.setSpacing(8)
+        self.btn_play_toggle = PushButton(FluentIcon.PLAY, "试听开头")
+        self.btn_play_toggle.clicked.connect(self._toggle_play_start)
+        btn_end = PushButton(FluentIcon.PLAY, "试听结尾前 5 秒")
         btn_end.clicked.connect(self._preview_tail)
-        btn_stop = PushButton("■ 停止试听")
-        btn_stop.clicked.connect(self._stop_preview)
-        aud_row.addWidget(btn_start)
+        btn_nudge_l = PushButton("← -0.1s")
+        btn_nudge_l.setToolTip("微调当前高亮裁剪点 -0.1 秒")
+        btn_nudge_l.clicked.connect(lambda: self._nudge(-0.1))
+        btn_nudge_r = PushButton("+0.1s →")
+        btn_nudge_r.setToolTip("微调当前高亮裁剪点 +0.1 秒")
+        btn_nudge_r.clicked.connect(lambda: self._nudge(0.1))
+
+        aud_row.addWidget(self.btn_play_toggle)
         aud_row.addWidget(btn_end)
-        aud_row.addWidget(btn_stop)
+        aud_row.addSpacing(8)
+        aud_row.addWidget(btn_nudge_l)
+        aud_row.addWidget(btn_nudge_r)
         aud_row.addStretch(1)
         root.addLayout(aud_row)
 
@@ -301,23 +345,63 @@ class TrimmerDialog(QDialog):
         self._timer.timeout.connect(self._tick_playhead)
         self._timer.start()
 
+        self.wave.setFocus()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        # Don't hijack typing inside the name text box
+        if self.focusWidget() is self.name_edit:
+            super().keyPressEvent(event)
+            return
+
+        key = event.key()
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            step = 1.0 if (event.modifiers() & Qt.KeyboardModifier.ShiftModifier) else 0.1
+            delta = -step if key == Qt.Key.Key_Left else step
+            self._nudge(delta)
+            event.accept()
+            return
+        if key == Qt.Key.Key_Space:
+            self._toggle_play_start()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def _nudge(self, delta: float) -> None:
+        if self.wave.active_handle == "end" and self.to_end_chk.isChecked():
+            self.to_end_chk.setChecked(False)
+            self.end_spin.setEnabled(True)
+        self.wave.nudge_active_handle(delta)
+
+    def _on_active_handle_changed(self, which: str) -> None:
+        self.active_badge.setText("当前方向键微调：起始点" if which == "start" else "当前方向键微调：结束点")
+
     def _on_wave_drag(self, s: float, e: float) -> None:
         self.start_spin.blockSignals(True)
         self.end_spin.blockSignals(True)
         self.start_spin.setValue(s)
         self.end_spin.setValue(e)
-        if abs(e - self.duration) > 0.4:
+        if abs(e - self.duration) > 0.35:
+            self.to_end_chk.blockSignals(True)
             self.to_end_chk.setChecked(False)
+            self.to_end_chk.blockSignals(False)
             self.end_spin.setEnabled(True)
         self.start_spin.blockSignals(False)
         self.end_spin.blockSignals(False)
         self._update_range_info()
 
-    def _on_spin_changed(self) -> None:
+    def _on_start_spin_changed(self) -> None:
+        self.wave.set_active_handle("start")
+        self._sync_spins_to_wave()
+
+    def _on_end_spin_changed(self) -> None:
+        self.wave.set_active_handle("end")
+        self._sync_spins_to_wave()
+
+    def _sync_spins_to_wave(self) -> None:
         s = self.start_spin.value()
         e = self.duration if self.to_end_chk.isChecked() else self.end_spin.value()
-        if e <= s + 0.5:
-            e = min(self.duration, s + 0.5)
+        if e <= s + 0.3:
+            e = min(self.duration, s + 0.3)
             self.end_spin.blockSignals(True)
             self.end_spin.setValue(e)
             self.end_spin.blockSignals(False)
@@ -327,8 +411,12 @@ class TrimmerDialog(QDialog):
     def _on_to_end_toggled(self, checked: bool) -> None:
         self.end_spin.setEnabled(not checked)
         if checked:
+            self.end_spin.blockSignals(True)
             self.end_spin.setValue(self.duration)
-        self._on_spin_changed()
+            self.end_spin.blockSignals(False)
+        else:
+            self.wave.set_active_handle("end")
+        self._sync_spins_to_wave()
 
     def _update_range_info(self) -> None:
         s = self.start_spin.value()
@@ -342,7 +430,14 @@ class TrimmerDialog(QDialog):
         e = None if self.to_end_chk.isChecked() else round(self.end_spin.value(), 2)
         return s, e
 
-    def _preview_start(self) -> None:
+    def _is_previewing_self(self) -> bool:
+        st = self.engine.get_playback_status()
+        return bool(st.playing and st.is_preview and st.file_path == self.resolved_path)
+
+    def _toggle_play_start(self) -> None:
+        if self._is_previewing_self():
+            self._stop_preview()
+            return
         s, e = self._current_bounds()
         self.engine.preview_segment(
             self.resolved_path,
@@ -352,6 +447,8 @@ class TrimmerDialog(QDialog):
             gain_db=self.gain_spin.value(),
             offset_from_start=0.0,
         )
+        self.btn_play_toggle.setIcon(FluentIcon.PAUSE)
+        self.btn_play_toggle.setText("暂停试听")
 
     def _preview_tail(self) -> None:
         s, e = self._current_bounds()
@@ -366,18 +463,28 @@ class TrimmerDialog(QDialog):
             gain_db=self.gain_spin.value(),
             offset_from_start=offset,
         )
+        self.btn_play_toggle.setIcon(FluentIcon.PAUSE)
+        self.btn_play_toggle.setText("暂停试听")
 
     def _stop_preview(self) -> None:
-        self.engine.stop(fade_sec=0.2)
+        self.engine.stop(fade_sec=0.18)
         self.wave.set_playhead(None)
+        self.btn_play_toggle.setIcon(FluentIcon.PLAY)
+        self.btn_play_toggle.setText("试听开头")
 
     def _tick_playhead(self) -> None:
         st = self.engine.get_playback_status()
         if st.playing and st.is_preview and st.file_path == self.resolved_path:
             s, _ = self._current_bounds()
             self.wave.set_playhead(s + st.position_sec)
+            if self.btn_play_toggle.text() != "暂停试听":
+                self.btn_play_toggle.setIcon(FluentIcon.PAUSE)
+                self.btn_play_toggle.setText("暂停试听")
         else:
             self.wave.set_playhead(None)
+            if self.btn_play_toggle.text() != "试听开头":
+                self.btn_play_toggle.setIcon(FluentIcon.PLAY)
+                self.btn_play_toggle.setText("试听开头")
 
     def closeEvent(self, event) -> None:
         self._stop_preview()

@@ -8,9 +8,9 @@ Presets & Music Library Page:
 from __future__ import annotations
 
 import os
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -91,6 +91,8 @@ class PresetsPage(QWidget):
         self.setObjectName("presetsPage")
         self._preset_paths: List[str] = []
         self._current_phase_id: str = "bp"
+        self._play_buttons: Dict[Tuple[str, int], Tuple[ToolButton, str]] = {}
+        self._previewing_key: Optional[str] = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 22, 28, 22)
@@ -138,10 +140,14 @@ class PresetsPage(QWidget):
         self.match_pill = QLabel("")
         row_b.addWidget(self.match_pill)
 
-        btn_pick_dir = PushButton(FluentIcon.FOLDER, "选择目录")
+        btn_open_dir = PushButton(FluentIcon.FOLDER, "打开 audio 文件夹")
+        btn_open_dir.setToolTip("在资源管理器中打开音频目录，直接把歌放进去即可")
+        btn_open_dir.clicked.connect(self._open_music_dir)
+        btn_pick_dir = PushButton("更换目录")
         btn_pick_dir.clicked.connect(self._pick_music_dir)
         btn_rescan = PushButton(FluentIcon.SYNC, "重新匹配")
         btn_rescan.clicked.connect(self._rescan_music)
+        row_b.addWidget(btn_open_dir)
         row_b.addWidget(btn_pick_dir)
         row_b.addWidget(btn_rescan)
         top_lay.addLayout(row_b)
@@ -229,6 +235,11 @@ class PresetsPage(QWidget):
         root.addLayout(split, 1)
 
         self.reload_all(notify_missing=False)
+
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setInterval(300)
+        self._sync_timer.timeout.connect(self._sync_play_buttons)
+        self._sync_timer.start()
 
     # ------------------------------------------------------------------
     # Refresh & Prompting
@@ -319,6 +330,7 @@ class PresetsPage(QWidget):
         self.avoid_boss_chk.blockSignals(False)
 
         # Rebuild track cards
+        self._play_buttons.clear()
         while self.tracks_lay.count():
             child = self.tracks_lay.takeAt(0)
             if child.widget():
@@ -379,11 +391,15 @@ class PresetsPage(QWidget):
         lay.addLayout(info_col, 1)
 
         # Compact inline buttons
-        btn_play = ToolButton(FluentIcon.PLAY)
+        trk_key = f"{resolved_path}|{trk.start_sec:.2f}|{trk.end_sec}" if resolved_path else ""
+        is_this_playing = bool(trk_key and self._previewing_key == trk_key)
+        btn_play = ToolButton(FluentIcon.PAUSE if is_this_playing else FluentIcon.PLAY)
         btn_play.setFixedSize(30, 30)
-        btn_play.setToolTip("试听此片段")
+        btn_play.setToolTip("暂停试听" if is_this_playing else "试听此片段")
         btn_play.setEnabled(bool(resolved_path))
-        btn_play.clicked.connect(lambda _, p=resolved_path, t=trk: self._preview_track(p, t))
+        btn_play.clicked.connect(lambda _, p=resolved_path, t=trk, k=trk_key: self._toggle_preview_track(p, t, k))
+        if resolved_path:
+            self._play_buttons[(pid, idx)] = (btn_play, trk_key)
 
         btn_trim = PushButton("裁剪")
         btn_trim.setFixedHeight(30)
@@ -497,6 +513,14 @@ class PresetsPage(QWidget):
         out = self.ctrl.save_active_preset()
         InfoBar.success("已保存预设", f"配置已写入：{os.path.basename(out)}", position=InfoBarPosition.TOP_RIGHT, duration=2200, parent=self.window())
 
+    def _open_music_dir(self) -> None:
+        mdir = self.ctrl.user_config.music_dir or os.path.join(self.ctrl.base_dir, "audio")
+        os.makedirs(mdir, exist_ok=True)
+        try:
+            os.startfile(mdir)
+        except Exception as exc:
+            InfoBar.error("打开目录失败", str(exc), position=InfoBarPosition.TOP_RIGHT, duration=3000, parent=self.window())
+
     def _pick_music_dir(self) -> None:
         folder = QFileDialog.getExistingDirectory(
             self, "选择本地音乐文件夹（直接读取，不复制原文件）", self.ctrl.user_config.music_dir or self.ctrl.base_dir
@@ -562,12 +586,35 @@ class PresetsPage(QWidget):
         self.reload_all(notify_missing=False)
         self.presetChanged.emit()
 
-    def _preview_track(self, path: Optional[str], trk: TrackEntry) -> None:
+    def _toggle_preview_track(self, path: Optional[str], trk: TrackEntry, trk_key: str) -> None:
         if not path:
             return
+        st = self.ctrl.engine.get_playback_status()
+        if st.playing and st.is_preview and self._previewing_key == trk_key:
+            self.ctrl.engine.stop(fade_sec=0.18)
+            self._previewing_key = None
+            self._apply_play_button_icons()
+            return
+
+        self._previewing_key = trk_key
         self.ctrl.engine.preview_segment(
             path, trk.display_name, trk.start_sec, trk.end_sec, trk.gain_db
         )
+        self._apply_play_button_icons()
+
+    def _sync_play_buttons(self) -> None:
+        if self._previewing_key is None:
+            return
+        st = self.ctrl.engine.get_playback_status()
+        if not (st.playing and st.is_preview):
+            self._previewing_key = None
+            self._apply_play_button_icons()
+
+    def _apply_play_button_icons(self) -> None:
+        for btn, k in self._play_buttons.values():
+            playing = bool(self._previewing_key and k == self._previewing_key)
+            btn.setIcon(FluentIcon.PAUSE if playing else FluentIcon.PLAY)
+            btn.setToolTip("暂停试听" if playing else "试听此片段")
 
     def _open_trimmer(self, pid: str, idx: int, resolved_path: Optional[str]) -> None:
         if not resolved_path:
