@@ -1,0 +1,189 @@
+"""
+Stronghold Protocol Dynamic BGM Manager - Native Windows Desktop Application
+Built with PySide6 + PySide6-Fluent-Widgets (100% Native GUI, Zero WebView/Browser).
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QLinearGradient, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from qfluentwidgets import (
+    FluentIcon,
+    FluentWindow,
+    NavigationItemPosition,
+    Theme,
+    setTheme,
+    setThemeColor,
+)
+
+from core.capture import enable_dpi_awareness
+from core.controller import AppController
+from gui.audio_fx_page import AudioFxPage
+from gui.home_page import HomePage
+from gui.presets_page import PresetsPage
+from gui.settings_page import SettingsPage
+
+
+def _resolve_base_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _create_app_icon() -> QIcon:
+    pix = QPixmap(64, 64)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+    grad = QLinearGradient(0, 0, 64, 64)
+    grad.setColorAt(0.0, QColor("#0E9F8B"))
+    grad.setColorAt(1.0, QColor("#2563EB"))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(grad)
+    p.drawRoundedRect(2, 2, 60, 60, 16, 16)
+
+    p.setPen(QColor("#FFFFFF"))
+    font = QFont("Segoe UI Symbol", 30, QFont.Weight.Bold)
+    p.setFont(font)
+    p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, "♪")
+    p.end()
+    return QIcon(pix)
+
+
+def _apply_theme(mode: str) -> None:
+    if mode == "light":
+        setTheme(Theme.LIGHT)
+    elif mode == "dark":
+        setTheme(Theme.DARK)
+    else:
+        setTheme(Theme.AUTO)
+
+
+class MainWindow(FluentWindow):
+    def __init__(self, controller: AppController) -> None:
+        super().__init__()
+        self.ctrl = controller
+        self._force_quit = False
+
+        self.setWindowTitle("卫戍协议 · 动态 BGM 管理器")
+        self.setWindowIcon(_create_app_icon())
+        self.resize(1120, 720)
+        self.setMinimumSize(940, 620)
+
+        # Build 4 clean pages
+        self.home_page = HomePage(self.ctrl, self)
+        self.presets_page = PresetsPage(self.ctrl, self)
+        self.audio_fx_page = AudioFxPage(self.ctrl, self)
+        self.settings_page = SettingsPage(self.ctrl, self)
+
+        # Connect cross-page sync signals
+        self.presets_page.presetChanged.connect(self._on_preset_changed)
+        self.audio_fx_page.fxChanged.connect(self.home_page.refresh_summary)
+        self.settings_page.themeChanged.connect(self._on_theme_changed)
+
+        # Left navigation rail (minimal 4 items)
+        self.addSubInterface(self.home_page, FluentIcon.MUSIC, "正在播放")
+        self.addSubInterface(self.presets_page, FluentIcon.LIBRARY, "预设与曲库")
+        self.addSubInterface(self.audio_fx_page, FluentIcon.MIX_VOLUMES, "听感与过渡")
+        self.addSubInterface(
+            self.settings_page,
+            FluentIcon.SETTING,
+            "常规设置",
+            position=NavigationItemPosition.BOTTOM,
+        )
+
+        self.navigationInterface.setExpandWidth(185)
+        self._setup_tray()
+
+        # Check initial preset missing tracks after window shows
+        if self.ctrl.match_report.missing_files:
+            QTimer.singleShot(500, lambda: self.presets_page._show_missing_prompt_if_needed(self.ctrl.match_report))
+
+    def _on_preset_changed(self) -> None:
+        self.home_page.refresh_summary()
+        self.audio_fx_page.load_from_preset()
+        self.settings_page.load_all()
+
+    def _on_theme_changed(self, mode: str) -> None:
+        _apply_theme(mode)
+        self.home_page._style_timeline(self.ctrl.sm.phase)
+
+    def _setup_tray(self) -> None:
+        self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray.setToolTip("卫戍协议 · 动态 BGM 管理器")
+
+        menu = QMenu(self)
+        act_show = QAction("显示主界面", self)
+        act_show.triggered.connect(self._restore_from_tray)
+        self.act_tray_toggle = QAction("开始 / 停止监听", self)
+        self.act_tray_toggle.triggered.connect(self.home_page._toggle_monitoring)
+        act_quit = QAction("彻底退出", self)
+        act_quit.triggered.connect(self._quit_completely)
+
+        menu.addAction(act_show)
+        menu.addAction(self.act_tray_toggle)
+        menu.addSeparator()
+        menu.addAction(act_quit)
+
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            self._restore_from_tray()
+
+    def _restore_from_tray(self) -> None:
+        self.showNormal()
+        self.activateWindow()
+        self.raise_()
+
+    def _quit_completely(self) -> None:
+        self._force_quit = True
+        self.tray.hide()
+        self.ctrl.shutdown()
+        QApplication.instance().quit()
+
+    def closeEvent(self, event) -> None:
+        if not self._force_quit and self.ctrl.user_config.minimize_to_tray and self.tray.isVisible():
+            event.ignore()
+            self.hide()
+            self.tray.showMessage(
+                "卫戍协议 · 动态 BGM 管理器",
+                "已最小化到右下角系统托盘，右键托盘图标可彻底退出。",
+                QSystemTrayIcon.MessageIcon.Information,
+                2200,
+            )
+            return
+        self.tray.hide()
+        self.ctrl.shutdown()
+        super().closeEvent(event)
+
+
+def main() -> int:
+    enable_dpi_awareness()
+    base_dir = _resolve_base_dir()
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("StrongholdBGM")
+    app.setFont(QFont("Microsoft YaHei UI", 10))
+    app.setQuitOnLastWindowClosed(False)
+
+    ctrl = AppController(base_dir)
+    setThemeColor("#0E9F8B")
+    _apply_theme(ctrl.user_config.theme)
+
+    win = MainWindow(ctrl)
+    win.show()
+
+    rc = app.exec()
+    ctrl.shutdown()
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
