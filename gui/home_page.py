@@ -357,7 +357,7 @@ class HomePage(ScrollArea):
             self.toggle_btn.setIcon(FluentIcon.PLAY)
 
         if snap.initializing:
-            self.bind_status.setText("⏳ 正在首次加载本地 OCR 与模板识别模型...")
+            self.bind_status.setText("⏳ 正在初始化轻量化画面模板引擎...")
         elif not snap.monitoring:
             self.bind_status.setText("○ 未开启监听（推荐在游戏设置中将「音乐」调为 0）")
         elif snap.window_info is not None:
@@ -396,7 +396,7 @@ class HomePage(ScrollArea):
             if sig:
                 raw_s = " | ".join(sig.raw_texts[:8])
                 self.diag_ocr_lbl.setText(
-                    f"最新画面：{sig.kind} ({sig.detail}) · 耗时 {sig.elapsed_ms:.0f}ms · OCR=[{raw_s}]"
+                    f"最新画面：{sig.kind} ({sig.detail}) · 耗时 {sig.elapsed_ms:.1f}ms · 匹配=[{raw_s}]"
                 )
             logs = "\n".join(self.ctrl.get_recent_logs())
             if logs != self.diag_log.toPlainText():

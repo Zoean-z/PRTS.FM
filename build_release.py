@@ -46,10 +46,12 @@ EXCLUDED_MODULES = [
     "pydoc",
     "yt_dlp",
     "imageio_ffmpeg",
-    "rapidocr.inference_engine.torch",
-    "rapidocr.inference_engine.paddle",
-    "rapidocr.inference_engine.openvino",
-    "rapidocr.inference_engine.tensorrt",
+    "cv2",
+    "rapidocr",
+    "onnxruntime",
+    "shapely",
+    "pyclipper",
+    "omegaconf",
     # Unused Qt6 modules (we only use QtCore, QtGui, QtWidgets, QtSvg!)
     "PySide6.QtWebEngineCore",
     "PySide6.QtWebEngineWidgets",
@@ -119,23 +121,11 @@ def _ensure_clean_venv(base_dir: str) -> str:
             "pyinstaller",
         ]
         subprocess.run(pip_cmd, check=True)
-        # Ensure PP-OCRv4 mobile models are downloaded inside the clean venv's rapidocr/models/
-        subprocess.run(
-            [
-                venv_py,
-                "-c",
-                "from rapidocr import RapidOCR, OCRVersion, ModelType; "
-                "RapidOCR(params={'Global.use_cls': False, 'Det.ocr_version': OCRVersion.PPOCRV4, "
-                "'Det.model_type': ModelType.MOBILE, 'Rec.ocr_version': OCRVersion.PPOCRV4, "
-                "'Rec.model_type': ModelType.MOBILE})",
-            ],
-            check=True,
-        )
     return venv_py
 
 
 def _prune_dist_bloat(dist_dir: str) -> float:
-    """Remove unused DLLs, videoio ffmpeg, extra translations, and unused OCR models. Returns MB saved."""
+    """Remove unused DLLs, Pythonwin IDE, and extra Qt translations. Returns MB saved."""
     internal = os.path.join(dist_dir, "_internal")
     saved = 0
 
@@ -150,19 +140,10 @@ def _prune_dist_bloat(dist_dir: str) -> float:
                     saved += os.path.getsize(os.path.join(r, fn))
             shutil.rmtree(path, ignore_errors=True)
 
-    # 1. Unused PP-OCRv6 models (runtime uses PP-OCRv4 mobile only)
-    models_dir = os.path.join(internal, "rapidocr", "models")
-    for unused in ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx", "ch_ppocr_mobile_v2.0_cls_mobile.onnx"):
-        _rm(os.path.join(models_dir, unused))
-
-    # 2. OpenCV videoio ffmpeg DLL (~25MB - we never read/write videos with OpenCV!)
-    for p in glob.glob(os.path.join(internal, "cv2", "opencv_videoio_ffmpeg*.dll")):
-        _rm(p)
-
-    # 3. Unused Pythonwin IDE directory (~6.4MB)
+    # 1. Unused Pythonwin IDE directory (~6.4MB)
     _rm(os.path.join(internal, "Pythonwin"))
 
-    # 4. Unused PySide6 translations (keep only zh_CN) & unused Qt6 DLLs
+    # 2. Unused PySide6 translations (keep only zh_CN) & unused Qt6 DLLs
     trans_dir = os.path.join(internal, "PySide6", "translations")
     if os.path.isdir(trans_dir):
         for fn in os.listdir(trans_dir):
@@ -230,44 +211,8 @@ def main() -> int:
         "comtypes",
         "--hidden-import",
         "mss",
-        "--hidden-import",
-        "cv2",
-        "--hidden-import",
-        "onnxruntime",
-        "--hidden-import",
-        "shapely",
-        "--hidden-import",
-        "pyclipper",
-        "--hidden-import",
-        "omegaconf",
-        "--hidden-import",
-        "rapidocr",
-        "--hidden-import",
-        "rapidocr.inference_engine.base",
-        "--hidden-import",
-        "rapidocr.inference_engine.onnxruntime",
-        "--hidden-import",
-        "rapidocr.ch_ppocr_det",
-        "--hidden-import",
-        "rapidocr.ch_ppocr_rec",
-        "--hidden-import",
-        "rapidocr.ch_ppocr_cls",
-        "--collect-data",
-        "rapidocr",
-        "--collect-submodules",
-        "rapidocr.inference_engine.onnxruntime",
-        "--collect-submodules",
-        "rapidocr.cal_rec_boxes",
-        "--collect-submodules",
-        "rapidocr.ch_ppocr_det",
-        "--collect-submodules",
-        "rapidocr.ch_ppocr_rec",
-        "--collect-submodules",
-        "rapidocr.utils",
         "--collect-data",
         "qfluentwidgets",
-        "--collect-binaries",
-        "onnxruntime",
     ]
     for mod in EXCLUDED_MODULES:
         cmd += ["--exclude-module", mod]

@@ -2,7 +2,7 @@
 High-level application controller uniting:
 - UserConfig & Preset loading/saving/matching
 - BgmEngine (non-destructive trim, auto-loudness, resume/auto-advance, silky LPF)
-- ScreenCapturer (windowed + fullscreen) & HybridRecognizer (BP/Victory templates + top-bar OCR)
+- ScreenCapturer (windowed + fullscreen) & HybridRecognizer (zero-OCR pure-NumPy template engine)
 - StrongholdStateMachine & background monitoring worker thread
 """
 from __future__ import annotations
@@ -351,14 +351,13 @@ class AppController:
             cap.close()
 
     def get_snapshot(self) -> MonitorSnapshot:
-        r_label = "??" if self.sm.in_hidden_tier else (str(self.sm.last_round_num) if self.sm.last_round_num else "-")
         return MonitorSnapshot(
             monitoring=self._monitoring,
             initializing=self._initializing,
             window_info=self._last_window,
             phase=self.sm.phase,
             muffled=self.sm.muffled,
-            round_label=r_label,
+            round_label=self.sm.display_round_label,
             mode_name=self.sm.mode_name or "",
             last_signal=self._last_signal,
             playback=self.engine.get_playback_status(),
