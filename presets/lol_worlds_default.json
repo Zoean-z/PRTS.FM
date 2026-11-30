@@ -1,0 +1,174 @@
+{
+  "preset_name": "英雄联盟 S 赛主题音乐集",
+  "author": "默认预设",
+  "version": "1.0",
+  "description": "卫戍协议全流程英雄联盟全球总决赛主题音乐预设：含 BP、常规准备/战斗续播、Boss 双曲、隐藏 Boss 及结算夺冠曲，已预设精准无损裁剪点与温和低通下潜。",
+  "audio_fx": {
+    "master_volume": 0.75,
+    "fade_in_sec": 1.4,
+    "fade_out_sec": 1.6,
+    "rewind_sec": 0.8,
+    "lpf_enabled": true,
+    "lpf_cutoff_hz": 1150.0,
+    "lpf_gain_db": -1.2,
+    "lpf_in_sec": 0.85,
+    "lpf_out_sec": 1.45,
+    "auto_loudness": true,
+    "target_lufs": -14.0,
+    "duck_game_audio": false,
+    "duck_game_vol": 0.0
+  },
+  "rules": {
+    "boss_round_default": 14,
+    "boss_round_fast": 9,
+    "unknown_timeout_sec": 30.0
+  },
+  "phases": {
+    "bp": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "way_too_long.mp3",
+          "name": "S16 BP · Way Too Long",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "prep": {
+      "play_mode": "resume_sequential",
+      "tracks": [
+        {
+          "file": "rise_to_the_top.mp3",
+          "name": "S16 BP · Rise To The Top",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "good_news.mp3",
+          "name": "S15 BP · Good News",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "calling_me_bad.mp3",
+          "name": "BP · Calling Me Bad",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "s12_inst.mp3",
+          "name": "S12 主题曲纯伴奏",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "battle": {
+      "play_mode": "resume_sequential",
+      "tracks": [
+        {
+          "file": "hex_compilation.mp3",
+          "name": "海克斯大乱斗超级粉丝城邦 BGM",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "boss_prep": {
+      "play_mode": "random_restart",
+      "tracks": [
+        {
+          "file": "know_my_name.mp3",
+          "name": "2026 主题曲 · KNOW MY NAME",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "heavy_is_the_crown.mp3",
+          "name": "2024 主题曲 · Heavy Is The Crown",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "gods.mp3",
+          "name": "2023 主题曲 · 登神 GODS",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "boss_battle": {
+      "play_mode": "random_restart",
+      "avoid_same_as": "boss_prep",
+      "tracks": [
+        {
+          "file": "know_my_name.mp3",
+          "name": "2026 主题曲 · KNOW MY NAME",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "heavy_is_the_crown.mp3",
+          "name": "2024 主题曲 · Heavy Is The Crown",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "gods.mp3",
+          "name": "2023 主题曲 · 登神 GODS",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "hidden_prep": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "silver_scrapes.mp3",
+          "name": "2012 主题曲 · Silver Scrapes",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "hidden_battle": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "2023_symphony.mp3",
+          "name": "2023 全球总决赛主题交响乐",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "victory": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "going_4_gold.mp3",
+          "name": "BLG 夺冠进行曲 · Going 4 Gold",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    }
+  }
+}
