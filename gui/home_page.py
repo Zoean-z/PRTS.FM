@@ -55,6 +55,7 @@ TIMELINE_NODES = [
 
 class HomePage(ScrollArea):
     requestOpenPresets = Signal()
+    presetDirtyChanged = Signal()
 
     def __init__(self, controller: AppController, parent=None) -> None:
         super().__init__(parent)
@@ -312,6 +313,7 @@ class HomePage(ScrollArea):
         self.vol_val.setText(f"{val}%")
         self.ctrl.preset.audio_fx.master_volume = val / 100.0
         self.ctrl.apply_fx_live()
+        self.presetDirtyChanged.emit()
 
     def _toggle_diag(self, checked: bool) -> None:
         self.diag_card.setVisible(checked)

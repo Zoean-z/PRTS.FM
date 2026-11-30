@@ -38,6 +38,7 @@ FPS_OPTIONS = [(2.0, "省电 (2 FPS)"), (3.0, "均衡推荐 (3 FPS)"), (5.0, "�
 
 class SettingsPage(ScrollArea):
     themeChanged = Signal(str)
+    rulesChanged = Signal()
 
     def __init__(self, controller: AppController, parent=None) -> None:
         super().__init__(parent)
@@ -227,3 +228,4 @@ class SettingsPage(ScrollArea):
         r.boss_round_fast = int(self.boss_fast_spin.value())
         r.unknown_timeout_sec = float(self.timeout_spin.value())
         self.ctrl.sm.update_preset(self.ctrl.preset)
+        self.rulesChanged.emit()

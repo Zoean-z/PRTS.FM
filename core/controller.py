@@ -7,6 +7,7 @@ High-level application controller uniting:
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -51,6 +52,7 @@ class AppController:
 
         self.user_config = UserConfig.load(self.config_path, base_dir)
         self.preset: Preset = self._load_initial_preset()
+        self._saved_preset_snapshot: str = self._serialize_preset()
         self.match_report: PresetMatchReport = resolve_preset_tracks(self.preset, self.user_config.music_dir)
 
         self.engine = BgmEngine(fx=self.preset.audio_fx)
@@ -109,8 +111,19 @@ class AppController:
             items.append((self.preset.preset_name, os.path.abspath(cur)))
         return items
 
+    def _serialize_preset(self) -> str:
+        return json.dumps(self.preset.to_dict(), ensure_ascii=False, sort_keys=True)
+
+    @property
+    def is_preset_dirty(self) -> bool:
+        return self._serialize_preset() != self._saved_preset_snapshot
+
+    def mark_preset_clean(self) -> None:
+        self._saved_preset_snapshot = self._serialize_preset()
+
     def select_preset_file(self, path: str) -> PresetMatchReport:
         self.preset = Preset.load_json(path)
+        self.mark_preset_clean()
         self.user_config.active_preset_path = os.path.abspath(path)
         self.save_user_config()
         return self.refresh_preset_binding()
@@ -126,6 +139,7 @@ class AppController:
         p.ensure_all_phases()
         p.save_json(dst)
         self.preset = p
+        self.mark_preset_clean()
         self.user_config.active_preset_path = os.path.abspath(dst)
         self.save_user_config()
         return dst, self.refresh_preset_binding()
@@ -143,6 +157,7 @@ class AppController:
         if path is None:
             self.user_config.active_preset_path = os.path.abspath(target)
             self.save_user_config()
+            self.mark_preset_clean()
         return target
 
     def save_user_config(self) -> None:

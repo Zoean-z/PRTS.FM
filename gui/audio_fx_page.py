@@ -62,12 +62,13 @@ class AudioFxPage(ScrollArea):
         self.aud_lpf_btn.clicked.connect(self._toggle_audition_lpf)
         btn_reset = PushButton("恢复推荐默认")
         btn_reset.clicked.connect(self._reset_defaults)
-        btn_save = PrimaryPushButton(FluentIcon.SAVE, "写入当前预设")
-        btn_save.clicked.connect(self._save_to_preset)
+        self.btn_save = PrimaryPushButton(FluentIcon.SAVE, "写入当前预设")
+        self.btn_save.clicked.connect(self._save_to_preset)
+        self.btn_save.setEnabled(False)
         hdr.addWidget(self.aud_play_btn)
         hdr.addWidget(self.aud_lpf_btn)
         hdr.addWidget(btn_reset)
-        hdr.addWidget(btn_save)
+        hdr.addWidget(self.btn_save)
         lay.addLayout(hdr)
 
         # Card 1: Crossfade & Resume
@@ -302,6 +303,11 @@ class AudioFxPage(ScrollArea):
         self.fxChanged.emit()
         InfoBar.success("已恢复推荐默认值", "淡入1.4s / 淡出1.6s / 低通1150Hz / 响度-14.0 LUFS", position=InfoBarPosition.TOP_RIGHT, duration=2500, parent=self.window())
 
+    def sync_save_button(self) -> None:
+        self.btn_save.setEnabled(self.ctrl.is_preset_dirty)
+
     def _save_to_preset(self) -> None:
         out = self.ctrl.save_active_preset()
+        self.sync_save_button()
+        self.fxChanged.emit()
         InfoBar.success("已写入预设", f"音效与过渡参数已保存到 {out}", position=InfoBarPosition.TOP_RIGHT, duration=2200, parent=self.window())

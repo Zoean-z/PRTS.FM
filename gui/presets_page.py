@@ -120,13 +120,14 @@ class PresetsPage(QWidget):
         btn_export.clicked.connect(self._export_preset)
         btn_new = PushButton(FluentIcon.ADD, "新建")
         btn_new.clicked.connect(self._new_preset)
-        btn_save = PrimaryPushButton(FluentIcon.SAVE, "保存预设")
-        btn_save.clicked.connect(self._save_preset)
+        self.btn_save = PrimaryPushButton(FluentIcon.SAVE, "保存预设")
+        self.btn_save.clicked.connect(self._save_preset)
+        self.btn_save.setEnabled(False)
 
         row_a.addWidget(btn_import)
         row_a.addWidget(btn_export)
         row_a.addWidget(btn_new)
-        row_a.addWidget(btn_save)
+        row_a.addWidget(self.btn_save)
         top_lay.addLayout(row_a)
 
         # Row B: Direct-read music directory + match status
@@ -509,8 +510,13 @@ class PresetsPage(QWidget):
         self.presetChanged.emit()
         InfoBar.success("已创建新预设", f"现在可以往各阶段拖入本地音频了。", position=InfoBarPosition.TOP_RIGHT, duration=2500, parent=self.window())
 
+    def sync_save_button(self) -> None:
+        self.btn_save.setEnabled(self.ctrl.is_preset_dirty)
+
     def _save_preset(self) -> None:
         out = self.ctrl.save_active_preset()
+        self.sync_save_button()
+        self.presetChanged.emit()
         InfoBar.success("已保存预设", f"配置已写入：{os.path.basename(out)}", position=InfoBarPosition.TOP_RIGHT, duration=2200, parent=self.window())
 
     def _open_music_dir(self) -> None:
@@ -553,10 +559,12 @@ class PresetsPage(QWidget):
         if 0 <= idx < len(PLAY_MODE_OPTIONS):
             self.ctrl.preset.phases[self._current_phase_id].play_mode = PLAY_MODE_OPTIONS[idx][0]
             self.ctrl.refresh_preset_binding()
+            self.presetChanged.emit()
 
     def _on_avoid_boss_toggled(self, checked: bool) -> None:
         self.ctrl.preset.phases["boss_battle"].avoid_same_as = "boss_prep" if checked else None
         self.ctrl.refresh_preset_binding()
+        self.presetChanged.emit()
 
     def _add_local_tracks(self) -> None:
         filt = "音频文件 (*.mp3 *.wav *.flac *.ogg *.m4a)"
@@ -666,6 +674,7 @@ class PresetsPage(QWidget):
             tracks[idx], tracks[nxt] = tracks[nxt], tracks[idx]
             self.ctrl.refresh_preset_binding()
             self._refresh_phase_editor()
+            self.presetChanged.emit()
 
     def _delete_track(self, pid: str, idx: int) -> None:
         tracks = self.ctrl.preset.phases[pid].tracks

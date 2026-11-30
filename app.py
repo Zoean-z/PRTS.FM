@@ -133,8 +133,11 @@ class MainWindow(FluentWindow):
 
         # Connect cross-page sync signals
         self.presets_page.presetChanged.connect(self._on_preset_changed)
-        self.audio_fx_page.fxChanged.connect(self.home_page.refresh_summary)
+        self.audio_fx_page.fxChanged.connect(self._on_fx_or_rules_changed)
+        self.home_page.presetDirtyChanged.connect(self._sync_save_buttons)
+        self.settings_page.rulesChanged.connect(self._sync_save_buttons)
         self.settings_page.themeChanged.connect(self._on_theme_changed)
+        self._sync_save_buttons()
 
         # Left navigation rail (minimal items + quick Onboarding Guide shortcut)
         self.addSubInterface(self.home_page, FluentIcon.MUSIC, "正在播放")
@@ -182,10 +185,19 @@ class MainWindow(FluentWindow):
             self.ctrl.user_config.onboarding_done = True
             self.ctrl.save_user_config()
 
+    def _sync_save_buttons(self) -> None:
+        self.presets_page.sync_save_button()
+        self.audio_fx_page.sync_save_button()
+
+    def _on_fx_or_rules_changed(self) -> None:
+        self.home_page.refresh_summary()
+        self._sync_save_buttons()
+
     def _on_preset_changed(self) -> None:
         self.home_page.refresh_summary()
         self.audio_fx_page.load_from_preset()
         self.settings_page.load_all()
+        self._sync_save_buttons()
 
     def _on_theme_changed(self, mode: str) -> None:
         _apply_theme(mode)
