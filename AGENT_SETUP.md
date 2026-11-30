@@ -75,8 +75,9 @@ StrongholdBGM/
   "description": "预设简介",
   "audio_fx": {
     "master_volume": 0.75,
-    "fade_in_sec": 1.4,
-    "fade_out_sec": 1.6,
+    "fade_in_sec": 1.0,
+    "fade_out_sec": 1.0,
+    "switch_gap_sec": 0.5,
     "rewind_sec": 0.8,
     "lpf_enabled": true,
     "lpf_cutoff_hz": 1150.0,

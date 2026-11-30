@@ -5,8 +5,9 @@
   "description": "面向未裁剪原曲的预设示例：直接配合完整原曲文件，由播放器按预设起止秒数实时无损切片播放（自动跳过 Good News 前28s人声、MV 剧情音效及 Going 4 Gold 前1分钟前奏）。",
   "audio_fx": {
     "master_volume": 0.75,
-    "fade_in_sec": 1.4,
-    "fade_out_sec": 1.6,
+    "fade_in_sec": 1.0,
+    "fade_out_sec": 1.0,
+    "switch_gap_sec": 0.5,
     "rewind_sec": 0.8,
     "lpf_enabled": true,
     "lpf_cutoff_hz": 1150.0,

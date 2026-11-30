@@ -71,38 +71,49 @@ class AudioFxPage(ScrollArea):
         hdr.addWidget(self.btn_save)
         lay.addLayout(hdr)
 
-        # Card 1: Crossfade & Resume
+        # Card 1: Crossfade & Pause Transition
         fade_card = CardWidget()
         f_lay = QVBoxLayout(fade_card)
         f_lay.setContentsMargins(22, 18, 22, 18)
         f_lay.setSpacing(12)
-        f_lay.addWidget(StrongBodyLabel("切歌平滑过渡（余弦 S 曲线）"))
+        f_lay.addWidget(StrongBodyLabel("切歌平滑过渡（淡出 → 短暂停顿 → 淡入）"))
+        f_lay.addWidget(CaptionLabel("设置「切歌停顿」> 0 时，会先将旧曲淡出并留出片刻呼吸停顿再推入新曲，避免两首歌旋律打架；设为 0 则重叠交叉淡化。"))
 
         r1 = QHBoxLayout()
         r1.setSpacing(12)
-        r1.addWidget(BodyLabel("淡入 (秒)"))
-        self.fade_in_spin = DoubleSpinBox()
-        self.fade_in_spin.setFixedWidth(120)
-        self.fade_in_spin.setRange(0.2, 4.0)
-        self.fade_in_spin.setSingleStep(0.1)
-        self.fade_in_spin.setDecimals(1)
-        self.fade_in_spin.valueChanged.connect(self._on_any_changed)
-        r1.addWidget(self.fade_in_spin)
-
-        r1.addSpacing(8)
         r1.addWidget(BodyLabel("淡出 (秒)"))
         self.fade_out_spin = DoubleSpinBox()
-        self.fade_out_spin.setFixedWidth(120)
+        self.fade_out_spin.setFixedWidth(105)
         self.fade_out_spin.setRange(0.2, 4.0)
         self.fade_out_spin.setSingleStep(0.1)
         self.fade_out_spin.setDecimals(1)
         self.fade_out_spin.valueChanged.connect(self._on_any_changed)
         r1.addWidget(self.fade_out_spin)
 
-        r1.addSpacing(8)
+        r1.addSpacing(4)
+        r1.addWidget(BodyLabel("切歌停顿 (秒)"))
+        self.gap_spin = DoubleSpinBox()
+        self.gap_spin.setFixedWidth(105)
+        self.gap_spin.setRange(0.0, 3.0)
+        self.gap_spin.setSingleStep(0.1)
+        self.gap_spin.setDecimals(1)
+        self.gap_spin.valueChanged.connect(self._on_any_changed)
+        r1.addWidget(self.gap_spin)
+
+        r1.addSpacing(4)
+        r1.addWidget(BodyLabel("淡入 (秒)"))
+        self.fade_in_spin = DoubleSpinBox()
+        self.fade_in_spin.setFixedWidth(105)
+        self.fade_in_spin.setRange(0.2, 4.0)
+        self.fade_in_spin.setSingleStep(0.1)
+        self.fade_in_spin.setDecimals(1)
+        self.fade_in_spin.valueChanged.connect(self._on_any_changed)
+        r1.addWidget(self.fade_in_spin)
+
+        r1.addSpacing(4)
         r1.addWidget(BodyLabel("续播回退 (秒)"))
         self.rewind_spin = DoubleSpinBox()
-        self.rewind_spin.setFixedWidth(120)
+        self.rewind_spin.setFixedWidth(105)
         self.rewind_spin.setRange(0.0, 3.0)
         self.rewind_spin.setSingleStep(0.1)
         self.rewind_spin.setDecimals(1)
@@ -225,6 +236,7 @@ class AudioFxPage(ScrollArea):
         widgets = (
             self.fade_in_spin,
             self.fade_out_spin,
+            self.gap_spin,
             self.rewind_spin,
             self.lpf_switch,
             self.cutoff_slider,
@@ -240,6 +252,7 @@ class AudioFxPage(ScrollArea):
 
         self.fade_in_spin.setValue(float(fx.fade_in_sec))
         self.fade_out_spin.setValue(float(fx.fade_out_sec))
+        self.gap_spin.setValue(float(fx.switch_gap_sec))
         self.rewind_spin.setValue(float(fx.rewind_sec))
         self.lpf_switch.setChecked(bool(fx.lpf_enabled))
         hz = int(round(fx.lpf_cutoff_hz))
@@ -263,6 +276,7 @@ class AudioFxPage(ScrollArea):
         fx = self.ctrl.preset.audio_fx
         fx.fade_in_sec = round(self.fade_in_spin.value(), 2)
         fx.fade_out_sec = round(self.fade_out_spin.value(), 2)
+        fx.switch_gap_sec = round(self.gap_spin.value(), 2)
         fx.rewind_sec = round(self.rewind_spin.value(), 2)
         fx.lpf_enabled = self.lpf_switch.isChecked()
         fx.lpf_cutoff_hz = float(self.cutoff_slider.value())
@@ -301,7 +315,7 @@ class AudioFxPage(ScrollArea):
         self.load_from_preset()
         self.ctrl.apply_fx_live()
         self.fxChanged.emit()
-        InfoBar.success("已恢复推荐默认值", "淡入1.4s / 淡出1.6s / 低通1150Hz / 响度-14.0 LUFS", position=InfoBarPosition.TOP_RIGHT, duration=2500, parent=self.window())
+        InfoBar.success("已恢复推荐默认值", "淡出1.0s / 停顿0.5s / 淡入1.0s / 低通1150Hz / 响度-14.0 LUFS", position=InfoBarPosition.TOP_RIGHT, duration=2500, parent=self.window())
 
     def sync_save_button(self) -> None:
         self.btn_save.setEnabled(self.ctrl.is_preset_dirty)

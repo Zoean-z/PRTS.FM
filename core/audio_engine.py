@@ -150,7 +150,8 @@ class _Deck:
     track_gain: float  # combined auto-loudness + manual gain_db
     level: float = 0.0
     target_level: float = 1.0
-    fade_sec: float = 1.4
+    fade_sec: float = 1.0
+    delay_frames: int = 0  # wait before fading in (fade-out -> silent breath -> fade-in)
     auto_advance: bool = False
     ending_triggered: bool = False
     is_preview: bool = False
@@ -459,12 +460,21 @@ class BgmEngine:
         can_auto_advance = (mode == "resume_sequential") and (len(tracks) > 1)
         fade_in = max(0.10, float(self._fx.fade_in_sec))
         fade_out = max(0.15, float(self._fx.fade_out_sec))
+        gap_sec = max(0.0, float(self._fx.switch_gap_sec))
 
         with self._lock:
             self._save_active_cursors_locked()
+            # Drop any previously queued decks that haven't even started playing yet
+            self._decks = [d for d in self._decks if d.level > 1e-3]
+            had_audible_deck = len(self._decks) > 0
             for d in self._decks:
                 d.target_level = 0.0
                 d.fade_sec = fade_out
+
+            # When switch_gap_sec > 0 and an old track is audible, fade old track out first,
+            # pause cleanly for `gap_sec`, then smoothly fade in the new track (no melody clash!)
+            delay_sec = (fade_out * 0.90 + gap_sec) if (had_audible_deck and gap_sec > 1e-3) else 0.0
+            delay_frames = int(round(delay_sec * SAMPLE_RATE))
 
             self._decks.append(
                 _Deck(
@@ -477,6 +487,7 @@ class BgmEngine:
                     level=0.0,
                     target_level=1.0,
                     fade_sec=fade_in,
+                    delay_frames=delay_frames,
                     auto_advance=can_auto_advance,
                 )
             )
@@ -584,10 +595,14 @@ class BgmEngine:
             if self._current_phase != phase_id:
                 self._phase_resume[phase_id] = (next_trk.key, 0)
                 return
+            gap_sec = max(0.0, float(self._fx.switch_gap_sec))
+            fade_out = max(0.4, float(self._fx.fade_out_sec))
+            fade_in = max(0.3, float(self._fx.fade_in_sec))
             for d in self._decks:
                 if d.track.phase_id == phase_id:
                     d.target_level = 0.0
-                    d.fade_sec = 1.4
+                    d.fade_sec = fade_out
+            delay_sec = (fade_out * 0.90 + gap_sec) if gap_sec > 1e-3 else 0.0
             self._decks.append(
                 _Deck(
                     track=next_trk,
@@ -598,7 +613,8 @@ class BgmEngine:
                     track_gain=gain_lin,
                     level=0.0,
                     target_level=1.0,
-                    fade_sec=1.2,
+                    fade_sec=fade_in,
+                    delay_frames=int(round(delay_sec * SAMPLE_RATE)),
                     auto_advance=len(self._phase_tracks.get(phase_id, [])) > 1,
                 )
             )
@@ -620,6 +636,14 @@ class BgmEngine:
             with self._lock:
                 alive: List[_Deck] = []
                 for d in self._decks:
+                    # Wait cleanly during fade-out + silent breath gap before starting the new track
+                    if d.delay_frames > 0:
+                        if d.target_level <= 0.0:
+                            continue  # Cancelled while waiting
+                        d.delay_frames = max(0, d.delay_frames - n)
+                        alive.append(d)
+                        continue
+
                     buf = np.empty((n, CHANNELS), dtype=np.float32)
                     pos = 0
                     seg_len = d.length

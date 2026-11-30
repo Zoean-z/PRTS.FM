@@ -106,8 +106,9 @@ class PhaseConfig:
 @dataclass
 class AudioFxConfig:
     master_volume: float = 0.75
-    fade_in_sec: float = 1.4
-    fade_out_sec: float = 1.6
+    fade_in_sec: float = 1.0
+    fade_out_sec: float = 1.0
+    switch_gap_sec: float = 0.5
     rewind_sec: float = 0.8
     lpf_enabled: bool = True
     lpf_cutoff_hz: float = 1150.0

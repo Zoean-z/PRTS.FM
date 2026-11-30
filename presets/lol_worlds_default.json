@@ -4,9 +4,10 @@
   "version": "1.0",
   "description": "卫戍协议全流程英雄联盟全球总决赛主题音乐预设：含 BP、常规准备/战斗续播、Boss 双曲、隐藏 Boss 及结算夺冠曲，已预设精准无损裁剪点与温和低通下潜。",
   "audio_fx": {
-    "master_volume": 0.75,
-    "fade_in_sec": 1.4,
-    "fade_out_sec": 1.6,
+    "master_volume": 0.54,
+    "fade_in_sec": 1.0,
+    "fade_out_sec": 1.0,
+    "switch_gap_sec": 0.5,
     "rewind_sec": 0.8,
     "lpf_enabled": true,
     "lpf_cutoff_hz": 1150.0,
@@ -63,7 +64,7 @@
         {
           "file": "s12_inst.mp3",
           "name": "S12 主题曲纯伴奏",
-          "start_sec": 0.0,
+          "start_sec": 0.6,
           "end_sec": null,
           "gain_db": 0.0
         }
@@ -130,7 +131,6 @@
     },
     "boss_battle": {
       "play_mode": "random_restart",
-      "avoid_same_as": "boss_prep",
       "tracks": [
         {
           "file": "know_my_name.mp3",
@@ -153,7 +153,8 @@
           "end_sec": null,
           "gain_db": 0.0
         }
-      ]
+      ],
+      "avoid_same_as": "boss_prep"
     },
     "hidden_prep": {
       "play_mode": "fixed_restart",
