@@ -73,8 +73,29 @@
       "play_mode": "resume_sequential",
       "tracks": [
         {
-          "file": "hex_compilation.mp3",
-          "name": "海克斯大乱斗超级粉丝城邦 BGM",
+          "file": "legends never die.mp3",
+          "name": "战斗 · Legends Never Die",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "phoenix.mp3",
+          "name": "战斗 · Phoenix",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "rise.mp3",
+          "name": "战斗 · RISE",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "world.mp3",
+          "name": "战斗 · Worlds",
           "start_sec": 0.0,
           "end_sec": null,
           "gain_db": 0.0

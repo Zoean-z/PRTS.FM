@@ -33,7 +33,7 @@ PHASE_LABELS: Dict[str, str] = {pid: label for pid, label, _ in PHASE_ORDER}
 PHASE_DESCS: Dict[str, str] = {pid: desc for pid, _, desc in PHASE_ORDER}
 
 PLAY_MODE_OPTIONS: List[Tuple[str, str]] = [
-    ("resume_sequential", "单曲续播 + 播完顺切"),
+    ("resume_sequential", "列表续播循环（播完顺切）"),
     ("random_restart", "每次进入随机切歌"),
     ("fixed_restart", "固定曲目每次从头播"),
 ]
