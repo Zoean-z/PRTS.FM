@@ -1,0 +1,23 @@
+# Audio assets (copyrighted music files stay local, never committed to public repo)
+audio/
+audio_raw/
+*.mp3
+*.wav
+*.m4a
+*.flac
+*.ogg
+
+# Local user runtime config & debug outputs
+user_config.json
+debug_capture.png
+
+# Python & build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+*.spec
+.pytest_cache/
