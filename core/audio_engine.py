@@ -63,11 +63,13 @@ def _build_lpf_lut(
 
 
 def decode_audio_file(path: str) -> np.ndarray:
-    """Decode .mp3/.wav/.flac/.ogg via miniaudio (with optional ffmpeg fallback for .m4a)."""
+    """Decode .mp3/.wav/.flac/.ogg via miniaudio from bytes (safe for all Unicode/Japanese/Chinese paths)."""
     ext = os.path.splitext(path)[1].lower()
     if ext != ".m4a":
-        decoded = miniaudio.decode_file(
-            path,
+        with open(path, "rb") as f:
+            raw = f.read()
+        decoded = miniaudio.decode(
+            raw,
             output_format=miniaudio.SampleFormat.FLOAT32,
             nchannels=CHANNELS,
             sample_rate=SAMPLE_RATE,

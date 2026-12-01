@@ -604,11 +604,22 @@ class PresetsPage(QWidget):
             self._apply_play_button_icons()
             return
 
-        self._previewing_key = trk_key
-        self.ctrl.engine.preview_segment(
-            path, trk.display_name, trk.start_sec, trk.end_sec, trk.gain_db
-        )
-        self._apply_play_button_icons()
+        try:
+            self.ctrl.engine.preview_segment(
+                path, trk.display_name, trk.start_sec, trk.end_sec, trk.gain_db
+            )
+            self._previewing_key = trk_key
+            self._apply_play_button_icons()
+        except Exception as exc:
+            self._previewing_key = None
+            self._apply_play_button_icons()
+            InfoBar.error(
+                "试听失败",
+                f"无法解码音频 {os.path.basename(path)}：{exc}",
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=3500,
+                parent=self.window(),
+            )
 
     def _sync_play_buttons(self) -> None:
         if self._previewing_key is None:
