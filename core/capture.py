@@ -235,22 +235,46 @@ class ScreenCapturer:
             except Exception:
                 pass
 
+    def _is_window_foreground(self, win: GameWindowInfo) -> bool:
+        """Check whether the target game window (or its process) is currently the foreground window."""
+        try:
+            fg = win32gui.GetForegroundWindow()
+            if not fg:
+                return False
+            if fg == win.hwnd:
+                return True
+            _, fg_pid = win32process.GetWindowThreadProcessId(fg)
+            return fg_pid == win.pid
+        except Exception:
+            return False
+
     def capture(self, win: GameWindowInfo) -> Optional[Image.Image]:
         if win.width <= 0 or win.height <= 0:
             return None
 
-        # Fullscreen games work fastest and most reliably with mss screen grab first
-        if self.mode == "mss" or (self.mode == "auto" and win.is_fullscreen):
-            img = self._capture_mss(win.client_rect)
-            if img is not None and np.asarray(img).mean() > 2.0:
-                return img
+        is_fg = self._is_window_foreground(win)
 
+        # Fullscreen games or explicit mss mode: ONLY grab desktop pixels when game is foreground
+        # so covering windows are NEVER mistaken for game frames!
+        if self.mode == "mss" or (self.mode == "auto" and win.is_fullscreen):
+            if is_fg:
+                img = self._capture_mss(win.client_rect)
+                if img is not None and np.asarray(img).mean() > 2.0:
+                    return img
+            if self.mode == "mss":
+                return None
+
+        # PrintWindow captures the game's own client DC even when occluded in windowed mode
         if self.mode in ("auto", "print_window"):
             img = self._capture_print_window(win.hwnd, win.width, win.height)
             if img is not None and np.asarray(img).mean() > 2.0:
                 return img
 
-        # Fallback chain: mss -> ImageGrab
+        # Fallback to screen-region capture ONLY if the game window is actually foreground!
+        # If another window is covering Arknights and PrintWindow failed, skip this frame safely.
+        if not is_fg:
+            return None
+
         img = self._capture_mss(win.client_rect)
         if img is not None:
             return img
