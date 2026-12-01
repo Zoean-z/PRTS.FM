@@ -1,0 +1,182 @@
+{
+  "preset_name": "Ave Mujica 主题音乐集",
+  "author": "自定义预设",
+  "version": "1.0",
+  "description": "卫戍协议全流程 Ave Mujica 主题动态 BGM 预设：含 BP、常规准备/战斗续播、Boss 随机双曲（准备与战斗自动避重）、隐藏 Boss 与胜利结算曲。",
+  "audio_fx": {
+    "master_volume": 0.54,
+    "fade_in_sec": 1.0,
+    "fade_out_sec": 1.0,
+    "switch_gap_sec": 0.5,
+    "rewind_sec": 0.8,
+    "lpf_enabled": true,
+    "lpf_cutoff_hz": 1150.0,
+    "lpf_gain_db": -1.2,
+    "lpf_in_sec": 0.85,
+    "lpf_out_sec": 1.45,
+    "auto_loudness": true,
+    "target_lufs": -14.0,
+    "duck_game_audio": false,
+    "duck_game_vol": 0.0
+  },
+  "rules": {
+    "boss_round_default": 14,
+    "boss_round_fast": 9,
+    "unknown_timeout_sec": 30.0
+  },
+  "phases": {
+    "bp": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "Ave Mujica - Mas_uerade Rhapsody Re_uest.mp3",
+          "name": "BP · Mas?uerade Rhapsody Re?uest",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "prep": {
+      "play_mode": "resume_sequential",
+      "tracks": [
+        {
+          "file": "Ave Mujica - Symbol III _ ▽.mp3",
+          "name": "准备 · Symbol III : ▽",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - Imprisoned XII.mp3",
+          "name": "准备 · Imprisoned XII",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - Angles.mp3",
+          "name": "准备 · Angles",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "battle": {
+      "play_mode": "resume_sequential",
+      "tracks": [
+        {
+          "file": "Ave Mujica - 顔.mp3",
+          "name": "战斗 · 顔",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - 黒のバースデイ.mp3",
+          "name": "战斗 · 黒のバースデイ",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - 八芒星ダンス.mp3",
+          "name": "战斗 · 八芒星ダンス",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "boss_prep": {
+      "play_mode": "random_restart",
+      "tracks": [
+        {
+          "file": "Ave Mujica - KiLLKiSS.mp3",
+          "name": "Boss · KiLLKiSS",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - Ave Mujica.mp3",
+          "name": "Boss · Ave Mujica",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - 天球(そら)のMúsica.mp3",
+          "name": "Boss · 天球(そら)のMúsica",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "boss_battle": {
+      "play_mode": "random_restart",
+      "tracks": [
+        {
+          "file": "Ave Mujica - KiLLKiSS.mp3",
+          "name": "Boss · KiLLKiSS",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - Ave Mujica.mp3",
+          "name": "Boss · Ave Mujica",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        },
+        {
+          "file": "Ave Mujica - 天球(そら)のMúsica.mp3",
+          "name": "Boss · 天球(そら)のMúsica",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ],
+      "avoid_same_as": "boss_prep"
+    },
+    "hidden_prep": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "Ave Mujica - Georgette Me, Georgette You.mp3",
+          "name": "隐藏准备 · Georgette Me, Georgette You",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "hidden_battle": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "Ave Mujica - Sophie.mp3",
+          "name": "隐藏决战 · Sophie",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    },
+    "victory": {
+      "play_mode": "fixed_restart",
+      "tracks": [
+        {
+          "file": "Ave Mujica - Georgette Me, Georgette You.mp3",
+          "name": "胜利 · Georgette Me, Georgette You",
+          "start_sec": 0.0,
+          "end_sec": null,
+          "gain_db": 0.0
+        }
+      ]
+    }
+  }
+}
