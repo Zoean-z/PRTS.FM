@@ -128,15 +128,25 @@ class StrongholdStateMachine:
         if sig.kind == "OUTSIDE":
             return "idle", False
 
+        # Strict game-flow rule: After settlement ('victory'), ONLY 'idle' (lobby) or 'bp' (new match) are valid!
+        # Never jump directly from settlement back into battle/prep during lobby transition fades.
+        if self.phase == "victory":
+            return None, None
+
         # Strict game-flow rule: Decision popups (悬赏决策/道具补给/战术决策) ONLY exist after match start!
         if sig.kind == "DECISION":
-            if self.phase in ("idle", "bp", "victory"):
+            if self.phase in ("idle", "bp"):
                 return None, None
             if self.in_hidden_tier or self.phase in ("hidden_prep", "hidden_battle"):
                 return "hidden_prep", True
             if self.in_boss_tier or self.phase in ("boss_prep", "boss_battle"):
                 return "boss_prep", True
             return "prep", True
+
+        # Strict game-flow rule: After BP ('bp'), a match ALWAYS enters Round 1 PREP first, never BATTLE!
+        # Prevents brief pre-prep title transition frames (e.g. teapots before '休息一下') from triggering battle BGM.
+        if self.phase == "bp" and sig.kind == "BATTLE":
+            return None, None
 
         if sig.kind in ("PREP", "BATTLE"):
             eff_mode = sig.mode_name or self.mode_name

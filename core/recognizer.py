@@ -63,11 +63,14 @@ BP_TEMPLATES: List[_TemplateSpec] = [
 ]
 
 # ---------------------------------------------------------------------------
-# 2. Victory / Settlement (half-res 640x360)
+# 2. Victory vs Defeat Settlement (half-res 640x360, competitive check!)
 # ---------------------------------------------------------------------------
 VICTORY_TEMPLATES: List[_TemplateSpec] = [
-    _TemplateSpec("victory_complete", "victory_complete.png", (0.03, 0.20, 0.40, 0.55), 0.70),
-    _TemplateSpec("victory_complete_team", "victory_complete_team.png", (0.00, 0.82, 0.30, 1.00), 0.70),
+    _TemplateSpec("victory_complete", "victory_complete.png", (0.03, 0.20, 0.40, 0.55), 0.74),
+    _TemplateSpec("victory_complete_team", "victory_complete_team.png", (0.00, 0.82, 0.30, 1.00), 0.72),
+]
+DEFEAT_TEMPLATES: List[_TemplateSpec] = [
+    _TemplateSpec("defeat_interrupted", "defeat_interrupted.png", (0.03, 0.20, 0.40, 0.55), 0.74),
 ]
 
 # ---------------------------------------------------------------------------
@@ -121,15 +124,18 @@ ROUND_HIDDEN_QQ_SPEC = _TemplateSpec(
 )
 
 # ---------------------------------------------------------------------------
-# 5. Lobby / Outside (half-res 640x360)
+# 5. Lobby / Main Hub / Outside (half-res 640x360)
 # ---------------------------------------------------------------------------
 OUTSIDE_TEMPLATES: List[_TemplateSpec] = [
     _TemplateSpec("lobby_start_search", "lobby_start_search.png", (0.74, 0.80, 1.00, 1.00), 0.72),
+    _TemplateSpec("lobby_protocol_db", "lobby_protocol_db.png", (0.00, 0.14, 0.28, 0.32), 0.74),
+    _TemplateSpec("lobby_sweep_report", "lobby_sweep_report.png", (0.76, 0.05, 1.00, 0.20), 0.74),
 ]
 
 ALL_SPECS: List[_TemplateSpec] = (
     BP_TEMPLATES
     + VICTORY_TEMPLATES
+    + DEFEAT_TEMPLATES
     + DECISION_TEMPLATES
     + [
         INGAME_REST_SPEC,
@@ -399,8 +405,15 @@ class HybridRecognizer:
                 raw_texts=[f"{bp_name}={bp_score:.2f}"],
             )
 
-        # 2. Victory / Settlement
+        # 2. Victory vs Defeat Settlement (competitive check prevents '模拟中断' from matching '模拟完成')
         vic_name, vic_score = self._match_half_group(gray_half, VICTORY_TEMPLATES)
+        def_name, def_score = self._match_half_group(gray_half, DEFEAT_TEMPLATES)
+        if def_name is not None and def_score >= vic_score:
+            return ScreenSignal(
+                kind="OUTSIDE",
+                detail=f"模拟中断({def_score:.2f})",
+                raw_texts=[f"{def_name}={def_score:.2f}", f"vic={vic_score:.2f}"],
+            )
         if vic_name is not None:
             return ScreenSignal(
                 kind="VICTORY",
@@ -408,10 +421,19 @@ class HybridRecognizer:
                 raw_texts=[f"{vic_name}={vic_score:.2f}"],
             )
 
+        # 3. Lobby / Main Hub (check before in-game so hub icons never false-trigger Battle)
+        out_name, out_score = self._match_half_group(gray_half, OUTSIDE_TEMPLATES)
+        if out_name is not None:
+            return ScreenSignal(
+                kind="OUTSIDE",
+                detail=f"大厅({out_name}={out_score:.2f})",
+                raw_texts=[f"{out_name}={out_score:.2f}"],
+            )
+
         # Prepare crisp full-res 1280x720 top strip (only top 14% of frame!)
         top_strip, full_w, full_h = self._normalize_top_strip_fullres(full_gray_pil)
 
-        # 3. Decision Popups (悬赏决策 / 道具补给 / 战术决策)
+        # 4. Decision Popups (悬赏决策 / 道具补给 / 战术决策)
         dec_name, dec_score = self._match_top_group(top_strip, full_w, full_h, DECISION_TEMPLATES)
         if dec_name is not None:
             return ScreenSignal(
@@ -420,7 +442,7 @@ class HybridRecognizer:
                 raw_texts=[f"{dec_name}={dec_score:.2f}"],
             )
 
-        # 4. In-Game Prep vs Battle (pure grayscale, skin-agnostic across Default / Orange / Closure)
+        # 5. In-Game Prep vs Battle (pure grayscale, skin-agnostic across Default / Orange / Closure)
         rest_score = self._score_top(top_strip, full_w, full_h, INGAME_REST_SPEC)
         tower_score = self._score_top(top_strip, full_w, full_h, INGAME_HP_TOWER_SPEC)
         round_score = self._score_top(top_strip, full_w, full_h, INGAME_ROUND_SPEC)
@@ -440,7 +462,7 @@ class HybridRecognizer:
                 raw_texts=diag,
             )
 
-        # Battle: HP tower ♜ (present in ALL 3 skins + Boss HP bar!) OR '回合' present, while '休息一下' is clearly absent
+        # Battle: HP tower ♜ (present in ALL 3 skins + Boss HP bar!) OR '回合' present, while '休息一下' absent
         if (
             tower_score >= INGAME_HP_TOWER_SPEC.threshold
             or round_score >= INGAME_ROUND_SPEC.threshold
@@ -453,16 +475,6 @@ class HybridRecognizer:
                 round_num=round_num,
                 is_hidden_round=is_hidden,
                 mode_name=mode_name,
-                raw_texts=diag,
-            )
-
-        # 5. Lobby / Outside
-        out_name, out_score = self._match_half_group(gray_half, OUTSIDE_TEMPLATES)
-        if out_name is not None:
-            diag.append(f"{out_name}={out_score:.2f}")
-            return ScreenSignal(
-                kind="OUTSIDE",
-                detail=f"大厅({out_score:.2f})",
                 raw_texts=diag,
             )
 
