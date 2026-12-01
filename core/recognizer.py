@@ -260,6 +260,12 @@ class HybridRecognizer:
         self._last_sig: Optional[ScreenSignal] = None
         self._last_eval_time: float = 0.0
 
+    def invalidate_cache(self) -> None:
+        """Clear static-frame thumbnail cache (e.g. after returning from background/reconnect)."""
+        self._last_thumb = None
+        self._last_sig = None
+        self._last_eval_time = 0.0
+
     def _normalize_half_gray(self, gray_pil: Image.Image) -> np.ndarray:
         """Normalize grayscale frame to half-res (640x360 Unity CanvasScaler baseline)."""
         w, h = gray_pil.size

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -118,16 +119,30 @@ class HomePage(ScrollArea):
         tl_top.addWidget(self.lpf_pill)
         tl_top.addSpacing(8)
         tl_top.addWidget(self.round_badge)
+        self.reset_state_btn = ToolButton(FluentIcon.SYNC)
+        self.reset_state_btn.setFixedSize(26, 26)
+        self.reset_state_btn.setToolTip("手动重置状态回到待机（异常卡住时一键恢复）")
+        self.reset_state_btn.clicked.connect(self._reset_to_idle)
+        tl_top.addSpacing(4)
+        tl_top.addWidget(self.reset_state_btn)
         tl_lay.addLayout(tl_top)
 
         nodes_row = QHBoxLayout()
         nodes_row.setSpacing(8)
-        self._node_labels: Dict[str, QLabel] = {}
-        for i, (nid, label, _) in enumerate(TIMELINE_NODES):
-            pill = QLabel(label)
-            pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._node_buttons: Dict[str, QPushButton] = {}
+        for i, (nid, label, phases) in enumerate(TIMELINE_NODES):
+            pill = QPushButton(label)
             pill.setFixedHeight(34)
-            self._node_labels[nid] = pill
+            pill.setCursor(Qt.CursorShape.PointingHandCursor)
+            pill.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            tip = (
+                f"点击手动切换到「{label}」（再次点击在准备/战斗间切换）"
+                if len(phases) > 1
+                else f"点击手动切换到「{label}」"
+            )
+            pill.setToolTip(tip)
+            pill.clicked.connect(lambda _=False, n=nid, ps=phases: self._on_timeline_pill_clicked(n, ps))
+            self._node_buttons[nid] = pill
             nodes_row.addWidget(pill, 1)
             if i < len(TIMELINE_NODES) - 1:
                 arr = CaptionLabel("→")
@@ -327,22 +342,45 @@ class HomePage(ScrollArea):
         else:
             InfoBar.warning("未检测到游戏窗口", "请确认明日方舟已启动且未最小化。", position=InfoBarPosition.TOP_RIGHT, duration=3000, parent=self.window())
 
+    def _on_timeline_pill_clicked(self, nid: str, phases: tuple) -> None:
+        cur = self.ctrl.sm.phase
+        if len(phases) > 1 and cur == phases[0]:
+            target = phases[1]
+        else:
+            target = phases[0]
+        self.ctrl.manual_set_phase(target)
+        self._refresh_live()
+
+    def _reset_to_idle(self) -> None:
+        self.ctrl.manual_set_phase("idle")
+        self._refresh_live()
+        InfoBar.info(
+            title="已重置为待机",
+            content="状态锁定已清空，回到游戏画面后将自动重新识别。",
+            position=InfoBarPosition.TOP_RIGHT,
+            duration=2200,
+            parent=self.window(),
+        )
+
     def _style_timeline(self, active_phase: str) -> None:
         dark = isDarkTheme()
         idle_bg = "rgba(255,255,255,0.06)" if dark else "rgba(15,23,42,0.05)"
+        idle_hover = "rgba(255,255,255,0.12)" if dark else "rgba(15,23,42,0.10)"
         idle_fg = "#94A3B8" if dark else "#64748B"
         for nid, _, phases in TIMELINE_NODES:
-            lbl = self._node_labels[nid]
+            btn = self._node_buttons[nid]
             is_act = active_phase in phases
             if is_act:
-                lbl.setStyleSheet(
-                    "QLabel { background: #0E9F8B; color: #FFFFFF; border-radius: 10px; "
+                btn.setStyleSheet(
+                    "QPushButton { background: #0E9F8B; color: #FFFFFF; border: none; border-radius: 10px; "
                     "font-size: 13px; font-weight: 600; padding: 0 8px; }"
+                    "QPushButton:hover { background: #0B8A79; }"
                 )
             else:
-                lbl.setStyleSheet(
-                    f"QLabel {{ background: {idle_bg}; color: {idle_fg}; border-radius: 10px; "
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: {idle_bg}; color: {idle_fg}; border: none; border-radius: 10px; "
                     f"font-size: 12px; font-weight: 500; padding: 0 8px; }}"
+                    f"QPushButton:hover {{ background: {idle_hover}; color: {'#E2E8F0' if dark else '#1E293B'}; }}"
                 )
 
     def _refresh_live(self) -> None:

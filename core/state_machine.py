@@ -5,15 +5,18 @@ Uses canonical phase IDs matching `core.presets.PHASE_ORDER`:
   "idle" | "bp" | "prep" | "battle" | "boss_prep" | "boss_battle"
   | "hidden_prep" | "hidden_battle" | "victory"
 
-Design principles (zero blind guessing, strict game-flow enforcement):
-  1. DECISION popups (悬赏决策 / 道具补给 / 战术决策) are ONLY valid after entering a match
+Resilience & self-healing guarantees:
+  1. DECISION popups (悬赏决策 / 道具补给 / 战术决策) are ONLY valid after match start
      (ignored in `idle` / `bp` / `victory`).
-  2. Boss tier (`boss_prep` / `boss_battle`) is ONLY entered when explicit round anchor (`14`) is
-     confirmed (2 consecutive frames), then latched through Boss Battle (where the HUD hides '回合 14'
-     in favor of the Boss HP bar).
-  3. Hidden Boss tier (`hidden_prep` / `hidden_battle`) is ONLY entered when explicit `??` anchor is
-     confirmed (3 consecutive frames) after Boss tier (or on mid-match launch from `idle`).
-  4. All tier latches reset cleanly on `bp`, `victory`, or confirmed `outside`.
+  2. Soft-guarded transitions (anti-glitch WITHOUT permanent deadlocks!):
+     - `bp -> battle` requires sustained continuous BATTLE (>= 6.0s) so 1-2s opening teapot
+       transitions are blocked, while mid-battle reconnects still self-heal cleanly.
+     - `victory -> prep/battle` requires sustained continuous in-game frames (>= 5.0s) so
+       1s settlement-to-lobby fades are blocked, while fast new matches still self-heal cleanly.
+  3. Capture-gap auto-reset (`handle_capture_gap`):
+     - Game closed / minimized (`no_window`) >= 10s -> fade out & reset to `idle`.
+     - Game occluded in background (`occluded`) >= 150s -> fade out & reset to `idle`.
+  4. Explicit `14` (Boss) and `??` (Hidden Boss) calibration + `force_phase()` manual override.
 """
 from __future__ import annotations
 
@@ -42,11 +45,19 @@ class StrongholdStateMachine:
         preset: Preset,
         enter_confirm_frames: int = 2,
         outside_confirm_frames: int = 3,
+        bp_to_battle_guard_sec: float = 6.0,
+        victory_to_ingame_guard_sec: float = 5.0,
+        no_window_timeout_sec: float = 10.0,
+        occluded_timeout_sec: float = 150.0,
     ) -> None:
         self.engine = engine
         self.preset = preset
         self.enter_confirm_frames = enter_confirm_frames
         self.outside_confirm_frames = outside_confirm_frames
+        self.bp_to_battle_guard_sec = bp_to_battle_guard_sec
+        self.victory_to_ingame_guard_sec = victory_to_ingame_guard_sec
+        self.no_window_timeout_sec = no_window_timeout_sec
+        self.occluded_timeout_sec = occluded_timeout_sec
 
         self.phase: str = "idle"
         self.muffled: bool = False
@@ -58,8 +69,12 @@ class StrongholdStateMachine:
 
         self._candidate_key: Optional[str] = None
         self._candidate_count: int = 0
+        self._candidate_first_seen: float = 0.0
         self._outside_count: int = 0
         self._last_known_time: float = time.time()
+
+        self._gap_kind: Optional[str] = None
+        self._gap_started_at: Optional[float] = None
 
     def update_preset(self, preset: Preset) -> None:
         self.preset = preset
@@ -70,9 +85,15 @@ class StrongholdStateMachine:
         self.mode_name = None
         self._reset_match_latches()
         self._last_track_by_phase.clear()
+        self._clear_candidate()
+        self._outside_count = 0
+        self._gap_kind = None
+        self._gap_started_at = None
+
+    def _clear_candidate(self) -> None:
         self._candidate_key = None
         self._candidate_count = 0
-        self._outside_count = 0
+        self._candidate_first_seen = 0.0
 
     def _reset_match_latches(self) -> None:
         self.last_round_num = None
@@ -117,7 +138,7 @@ class StrongholdStateMachine:
         """
         Pure (side-effect-free!) classification of target (phase, muffled).
         Latches (`in_boss_tier`, `in_hidden_tier`, `last_round_num`) are ONLY mutated after
-        hysteresis confirms, so a single glitch frame can NEVER corrupt match state.
+        hysteresis & timed soft-guards confirm.
         """
         if sig.kind == "BP_SELECT":
             return "bp", False
@@ -128,25 +149,15 @@ class StrongholdStateMachine:
         if sig.kind == "OUTSIDE":
             return "idle", False
 
-        # Strict game-flow rule: After settlement ('victory'), ONLY 'idle' (lobby) or 'bp' (new match) are valid!
-        # Never jump directly from settlement back into battle/prep during lobby transition fades.
-        if self.phase == "victory":
-            return None, None
-
-        # Strict game-flow rule: Decision popups (悬赏决策/道具补给/战术决策) ONLY exist after match start!
+        # Strict game-flow rule: Decision popups ONLY exist after match start!
         if sig.kind == "DECISION":
-            if self.phase in ("idle", "bp"):
+            if self.phase in ("idle", "bp", "victory"):
                 return None, None
             if self.in_hidden_tier or self.phase in ("hidden_prep", "hidden_battle"):
                 return "hidden_prep", True
             if self.in_boss_tier or self.phase in ("boss_prep", "boss_battle"):
                 return "boss_prep", True
             return "prep", True
-
-        # Strict game-flow rule: After BP ('bp'), a match ALWAYS enters Round 1 PREP first, never BATTLE!
-        # Prevents brief pre-prep title transition frames (e.g. teapots before '休息一下') from triggering battle BGM.
-        if self.phase == "bp" and sig.kind == "BATTLE":
-            return None, None
 
         if sig.kind in ("PREP", "BATTLE"):
             eff_mode = sig.mode_name or self.mode_name
@@ -184,19 +195,144 @@ class StrongholdStateMachine:
 
         return None, None
 
+    def _required_guard_sec(self, old_phase: str, target_phase: str) -> float:
+        """
+        Timed soft-guards prevent brief UI transition glitches WITHOUT causing permanent deadlocks
+        on disconnects, reconnects, or skipped screens.
+        """
+        if old_phase == "bp" and target_phase in ("battle", "boss_battle", "hidden_battle"):
+            return max(0.0, float(self.bp_to_battle_guard_sec))
+        if old_phase == "victory" and target_phase in (
+            "prep",
+            "battle",
+            "boss_prep",
+            "boss_battle",
+            "hidden_prep",
+            "hidden_battle",
+        ):
+            return max(0.0, float(self.victory_to_ingame_guard_sec))
+        return 0.0
+
+    def handle_capture_gap(self, gap_kind: str, now: Optional[float] = None) -> Optional[StateTransitionEvent]:
+        """
+        Called when the monitor loop cannot capture a valid game frame:
+          - gap_kind == "no_window": game closed or minimized -> auto-reset after `no_window_timeout_sec` (10s)
+          - gap_kind == "occluded":  game covered in background -> auto-reset after `occluded_timeout_sec` (150s)
+        """
+        if now is None:
+            now = time.time()
+
+        self._clear_candidate()
+        self._outside_count = 0
+
+        if self.phase == "idle":
+            self._gap_kind = None
+            self._gap_started_at = None
+            return None
+
+        if self._gap_kind != gap_kind or self._gap_started_at is None:
+            self._gap_kind = gap_kind
+            self._gap_started_at = now
+            return None
+
+        limit = self.no_window_timeout_sec if gap_kind == "no_window" else self.occluded_timeout_sec
+        elapsed = now - self._gap_started_at
+        if elapsed >= max(2.0, float(limit)):
+            old = self.phase
+            self.phase = "idle"
+            self.muffled = False
+            self.mode_name = None
+            self._reset_match_latches()
+            self._last_track_by_phase.clear()
+            self._gap_kind = None
+            self._gap_started_at = None
+            self.engine.stop(fade_sec=1.6)
+            reason = (
+                f"游戏窗口关闭/最小化超过 {limit:.0f}s，自动待机"
+                if gap_kind == "no_window"
+                else f"后台未捕获画面超过 {limit:.0f}s，自动待机"
+            )
+            return StateTransitionEvent(old, "idle", False, None, reason)
+        return None
+
+    def force_phase(
+        self,
+        target_phase: str,
+        reason: str = "手动切换",
+        now: Optional[float] = None,
+    ) -> Optional[StateTransitionEvent]:
+        """Manual override from the Home timeline pills or Reset button."""
+        if now is None:
+            now = time.time()
+        self._clear_candidate()
+        self._outside_count = 0
+        self._gap_kind = None
+        self._gap_started_at = None
+        self._last_known_time = now
+
+        old_phase = self.phase
+        if target_phase == "idle":
+            self.phase = "idle"
+            self.muffled = False
+            self.mode_name = None
+            self._reset_match_latches()
+            self._last_track_by_phase.clear()
+            self.engine.stop(fade_sec=0.8)
+            return StateTransitionEvent(old_phase, "idle", False, None, reason)
+
+        self.phase = target_phase
+        self.muffled = False
+
+        if target_phase in ("bp", "victory"):
+            self._reset_match_latches()
+            if target_phase == "bp":
+                self.mode_name = None
+                self.engine.reset_match_progress()
+        elif target_phase in ("boss_prep", "boss_battle"):
+            self.in_boss_tier = True
+            self.in_hidden_tier = False
+            self.last_round_num = self.boss_round
+        elif target_phase in ("hidden_prep", "hidden_battle"):
+            self.in_hidden_tier = True
+            self.in_boss_tier = False
+            self.last_round_num = None
+        else:
+            self.in_boss_tier = False
+            self.in_hidden_tier = False
+            self.last_round_num = None
+
+        pcfg = self.preset.phases.get(target_phase)
+        exclude_path = None
+        if pcfg and pcfg.avoid_same_as:
+            exclude_path = self._last_track_by_phase.get(pcfg.avoid_same_as)
+
+        chosen: Optional[ResolvedTrack] = self.engine.play_phase(
+            target_phase,
+            exclude_path=exclude_path,
+            muffled=False,
+        )
+        if chosen is not None:
+            self._last_track_by_phase[target_phase] = chosen.path
+            return StateTransitionEvent(old_phase, target_phase, False, chosen.entry.display_name, reason)
+        return StateTransitionEvent(old_phase, target_phase, False, "(该阶段无可用音频)", reason)
+
     def update(self, sig: ScreenSignal, now: Optional[float] = None) -> Optional[StateTransitionEvent]:
         if now is None:
             now = time.time()
+        self._gap_kind = None
+        self._gap_started_at = None
         timeout_sec = max(5.0, float(self.preset.rules.unknown_timeout_sec))
 
         if sig.kind == "UNKNOWN":
-            self._candidate_key = None
-            self._candidate_count = 0
+            self._clear_candidate()
             self._outside_count = 0
             if self.phase != "idle" and (now - self._last_known_time) >= timeout_sec:
                 old = self.phase
                 self.phase = "idle"
                 self.muffled = False
+                self.mode_name = None
+                self._reset_match_latches()
+                self._last_track_by_phase.clear()
                 self.engine.stop(fade_sec=1.8)
                 return StateTransitionEvent(old, "idle", False, None, f"超过 {timeout_sec:.0f}s 无局内画面")
             return None
@@ -205,8 +341,7 @@ class StrongholdStateMachine:
 
         if sig.kind == "OUTSIDE":
             self._outside_count += 1
-            self._candidate_key = None
-            self._candidate_count = 0
+            self._clear_candidate()
             if self.phase != "idle" and self._outside_count >= self.outside_confirm_frames:
                 old = self.phase
                 self.phase = "idle"
@@ -224,15 +359,13 @@ class StrongholdStateMachine:
 
         target_phase, target_muffled = self._classify_target(sig)
         if target_phase is None or target_muffled is None:
-            self._candidate_key = None
-            self._candidate_count = 0
+            self._clear_candidate()
             return None
 
         if target_phase == self.phase and target_muffled == self.muffled:
             if sig.kind in ("PREP", "BATTLE") and sig.round_num is not None:
                 self.last_round_num = sig.round_num
-            self._candidate_key = None
-            self._candidate_count = 0
+            self._clear_candidate()
             return None
 
         cand_key = f"{target_phase}:{int(target_muffled)}"
@@ -241,24 +374,24 @@ class StrongholdStateMachine:
         else:
             self._candidate_key = cand_key
             self._candidate_count = 1
+            self._candidate_first_seen = now
 
         needed = self.enter_confirm_frames
         if target_phase == self.phase and target_muffled != self.muffled:
             needed = max(1, self.enter_confirm_frames - 1)
         elif target_phase in ("hidden_prep", "hidden_battle") and not self.in_hidden_tier:
-            # Require 1 extra confirmation frame before latching into Hidden Boss tier
             needed = self.enter_confirm_frames + 1
 
-        if self._candidate_count < needed:
+        guard_sec = self._required_guard_sec(self.phase, target_phase)
+        if self._candidate_count < needed or (now - self._candidate_first_seen) < guard_sec:
             return None
 
         old_phase = self.phase
         self.phase = target_phase
         self.muffled = target_muffled
-        self._candidate_key = None
-        self._candidate_count = 0
+        self._clear_candidate()
 
-        # Commit match-sequence latches ONLY after hysteresis confirms
+        # Commit match-sequence latches ONLY after hysteresis & timed guards confirm
         if target_phase in ("bp", "victory"):
             self._reset_match_latches()
             if target_phase == "bp":
@@ -273,6 +406,9 @@ class StrongholdStateMachine:
                 self.last_round_num = sig.round_num
         elif target_phase in ("prep", "battle"):
             self.in_hidden_tier = False
+            if old_phase == "victory":
+                self.in_boss_tier = False
+                self.last_round_num = None
             if sig.round_num is not None:
                 self.last_round_num = sig.round_num
 

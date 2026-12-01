@@ -74,6 +74,7 @@ class AppController:
         self._sync_engine_library()
 
         self.sm = StrongholdStateMachine(self.engine, self.preset)
+        self._sm_lock = threading.Lock()
         self._recognizer: Optional[HybridRecognizer] = None
         self._recognizer_lock = threading.Lock()
         self._capturer: Optional[ScreenCapturer] = None
@@ -259,10 +260,37 @@ class AppController:
                     self._initializing = False
             return self._recognizer
 
+    def _handle_transition_event(self, evt: StateTransitionEvent) -> None:
+        if self.preset.audio_fx.duck_game_audio and self._game_audio is not None:
+            if evt.new_phase != "idle":
+                self._game_audio.duck(target_vol=float(self.preset.audio_fx.duck_game_vol), fade_sec=0.35)
+            else:
+                self._game_audio.restore(fade_sec=0.5)
+
+        ts = time.strftime("%H:%M:%S")
+        muf = " [低通]" if evt.muffled else ""
+        line = f"[{ts}] {evt.old_phase} → {evt.new_phase}{muf} | {evt.track_name or '停止'} ({evt.reason})"
+        self._event_log.append(line)
+        if len(self._event_log) > 100:
+            self._event_log = self._event_log[-100:]
+        if self.on_transition:
+            self.on_transition(evt)
+
+    def manual_set_phase(self, phase_id: str) -> Optional[StateTransitionEvent]:
+        """Manually jump to any phase (or 'idle' to reset) from the Home timeline pills."""
+        with self._sm_lock:
+            evt = self.sm.force_phase(phase_id, reason="手动纠偏" if phase_id != "idle" else "手动重置待机")
+        if self._recognizer is not None:
+            self._recognizer.invalidate_cache()
+        if evt is not None:
+            self._handle_transition_event(evt)
+        return evt
+
     def _monitor_loop(self) -> None:
         try:
             recognizer = self._ensure_recognizer()
             self._capturer = ScreenCapturer(mode=self.user_config.capture_mode)
+            had_capture_gap = False
 
             while not self._stop_event.is_set():
                 t0 = time.perf_counter()
@@ -272,6 +300,11 @@ class AppController:
                 wins = find_game_windows(target_process=self.user_config.target_process or None)
                 if not wins:
                     self._last_window = None
+                    had_capture_gap = True
+                    with self._sm_lock:
+                        evt = self.sm.handle_capture_gap("no_window")
+                    if evt is not None:
+                        self._handle_transition_event(evt)
                     if self._stop_event.wait(0.8):
                         break
                     continue
@@ -293,31 +326,30 @@ class AppController:
                 self._capturer.mode = self.user_config.capture_mode
                 frame = self._capturer.capture(win)
                 if frame is None:
+                    had_capture_gap = True
+                    with self._sm_lock:
+                        evt = self.sm.handle_capture_gap("occluded")
+                    if evt is not None:
+                        self._handle_transition_event(evt)
                     if self._stop_event.wait(interval):
                         break
                     continue
 
+                # Returning from background / window restore: flush static cache for instant resync
+                force_refresh = False
+                if had_capture_gap:
+                    recognizer.invalidate_cache()
+                    force_refresh = True
+                    had_capture_gap = False
+
                 self._last_frame = frame
-                sig = recognizer.analyze(frame)
+                sig = recognizer.analyze(frame, force_ocr=force_refresh)
                 self._last_signal = sig
 
-                evt = self.sm.update(sig)
+                with self._sm_lock:
+                    evt = self.sm.update(sig)
                 if evt is not None:
-                    # Optional WASAPI game audio ducking (compat mode)
-                    if self.preset.audio_fx.duck_game_audio and self._game_audio is not None:
-                        if evt.new_phase != "idle":
-                            self._game_audio.duck(target_vol=float(self.preset.audio_fx.duck_game_vol), fade_sec=0.35)
-                        else:
-                            self._game_audio.restore(fade_sec=0.5)
-
-                    ts = time.strftime("%H:%M:%S")
-                    muf = " [低通]" if evt.muffled else ""
-                    line = f"[{ts}] {evt.old_phase} → {evt.new_phase}{muf} | {evt.track_name or '停止'} ({evt.reason})"
-                    self._event_log.append(line)
-                    if len(self._event_log) > 100:
-                        self._event_log = self._event_log[-100:]
-                    if self.on_transition:
-                        self.on_transition(evt)
+                    self._handle_transition_event(evt)
 
                 elapsed = time.perf_counter() - t0
                 if elapsed < interval:
