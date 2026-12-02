@@ -192,7 +192,7 @@ class SettingsPage(ScrollArea):
             "PRTS.FM · 明日方舟「卫戍协议」动态 BGM 电台",
             "纯视觉零注入识别 · 实时低通下潜与无损切片音频引擎",
         )
-        ver_lbl = CaptionLabel("v1.1.0")
+        ver_lbl = CaptionLabel("v1.1.1")
         ver_lbl.setStyleSheet(
             "background: rgba(14, 159, 139, 0.14); color: #0E9F8B; "
             "border-radius: 6px; padding: 3px 10px; font-weight: 600;"

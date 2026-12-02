@@ -56,21 +56,21 @@ TOP_STRIP_FRAC = 0.14  # Top 14% of frame evaluated at full 1280x720 scale
 # 1. BP Select (half-res 640x360; checked FIRST — never hijacked by Decision)
 # ---------------------------------------------------------------------------
 BP_TEMPLATES: List[_TemplateSpec] = [
-    _TemplateSpec("phase_1_info", "phase_1_info.png", (0.18, 0.00, 0.62, 0.14), 0.68),
-    _TemplateSpec("phase_2_strategy", "phase_2_strategy.png", (0.22, 0.00, 0.68, 0.14), 0.68),
-    _TemplateSpec("phase_3_squad", "phase_3_squad.png", (0.22, 0.00, 0.68, 0.14), 0.68),
-    _TemplateSpec("phase_ready", "phase_ready.png", (0.28, 0.70, 0.72, 0.99), 0.65),
+    _TemplateSpec("phase_1_info", "phase_1_info.png", (0.18, 0.00, 0.62, 0.14), 0.76),
+    _TemplateSpec("phase_2_strategy", "phase_2_strategy.png", (0.22, 0.00, 0.68, 0.14), 0.78),
+    _TemplateSpec("phase_3_squad", "phase_3_squad.png", (0.22, 0.00, 0.68, 0.14), 0.78),
+    _TemplateSpec("phase_ready", "phase_ready.png", (0.28, 0.70, 0.72, 0.99), 0.72),
 ]
 
 # ---------------------------------------------------------------------------
 # 2. Victory vs Defeat Settlement (half-res 640x360, competitive check!)
 # ---------------------------------------------------------------------------
 VICTORY_TEMPLATES: List[_TemplateSpec] = [
-    _TemplateSpec("victory_complete", "victory_complete.png", (0.03, 0.20, 0.40, 0.55), 0.74),
-    _TemplateSpec("victory_complete_team", "victory_complete_team.png", (0.00, 0.82, 0.30, 1.00), 0.72),
+    _TemplateSpec("victory_complete", "victory_complete.png", (0.03, 0.20, 0.40, 0.55), 0.82),
+    _TemplateSpec("victory_complete_team", "victory_complete_team.png", (0.00, 0.82, 0.30, 1.00), 0.78),
 ]
 DEFEAT_TEMPLATES: List[_TemplateSpec] = [
-    _TemplateSpec("defeat_interrupted", "defeat_interrupted.png", (0.03, 0.20, 0.40, 0.55), 0.74),
+    _TemplateSpec("defeat_interrupted", "defeat_interrupted.png", (0.03, 0.20, 0.40, 0.55), 0.82),
 ]
 
 # ---------------------------------------------------------------------------
@@ -81,7 +81,7 @@ DECISION_TEMPLATES: List[_TemplateSpec] = [
         "decision_auto_assign",
         "decision_auto_assign.png",
         (0.20, 0.03, 0.56, 0.12),
-        0.65,
+        0.70,
         scales=(1.0, 1.16, 0.90),
         full_res=True,
     ),
@@ -89,7 +89,7 @@ DECISION_TEMPLATES: List[_TemplateSpec] = [
         "decision_bounty",
         "decision_bounty.png",
         (0.08, 0.00, 0.32, 0.12),
-        0.66,
+        0.74,
         scales=(1.0, 1.16, 0.90),
         full_res=True,
     ),
@@ -99,37 +99,48 @@ DECISION_TEMPLATES: List[_TemplateSpec] = [
 # 4. In-Game Top Status Bar (full-res top strip — works across all 3 skins + Boss HP bar)
 # ---------------------------------------------------------------------------
 INGAME_REST_SPEC = _TemplateSpec(
-    "ingame_rest", "ingame_rest.png", (0.41, 0.00, 0.62, 0.10), 0.68, scales=(1.0, 0.93, 1.07), full_res=True
+    "ingame_rest", "ingame_rest.png", (0.41, 0.00, 0.62, 0.10), 0.75, scales=(1.0, 0.93, 1.07), full_res=True
 )
 INGAME_HP_TOWER_SPEC = _TemplateSpec(
-    "ingame_hp_tower", "ingame_hp_tower.png", (0.55, 0.00, 0.72, 0.11), 0.72, scales=(1.0, 0.92, 1.08), full_res=True
+    "ingame_hp_tower", "ingame_hp_tower.png", (0.55, 0.00, 0.72, 0.11), 0.80, scales=(1.0, 0.92, 1.08), full_res=True
 )
 INGAME_ROUND_SPEC = _TemplateSpec(
-    "ingame_round", "ingame_round.png", (0.29, 0.00, 0.45, 0.10), 0.74, scales=(1.0, 0.93, 1.07), full_res=True
+    "ingame_round", "ingame_round.png", (0.29, 0.00, 0.45, 0.10), 0.78, scales=(1.0, 0.93, 1.07), full_res=True
 )
 MODE_FAST_SPEC = _TemplateSpec(
-    "mode_fast", "mode_fast.png", (0.05, 0.01, 0.22, 0.11), 0.72, scales=(1.0, 0.93, 1.07), full_res=True
+    "mode_fast", "mode_fast.png", (0.05, 0.01, 0.22, 0.11), 0.85, scales=(1.0, 0.93, 1.07), full_res=True
+)
+MODE_ULTIMATE_SPEC = _TemplateSpec(
+    "mode_ultimate", "mode_ultimate.png", (0.05, 0.01, 0.22, 0.11), 0.85, scales=(1.0, 0.93, 1.07), full_res=True
 )
 
 # Explicit Boss ('14') and Hidden Boss ('??') glyph anchors (full-res top strip)
 ROUND_BOX_ROI = (0.33, 0.00, 0.49, 0.10)
 ROUND_14_SPECS: List[_TemplateSpec] = [
-    _TemplateSpec("round_14", "round_14.png", ROUND_BOX_ROI, 0.76, scales=(1.0, 0.93, 1.07), full_res=True),
+    _TemplateSpec("round_14", "round_14.png", ROUND_BOX_ROI, 0.80, scales=(1.0, 0.93, 1.07), full_res=True),
     _TemplateSpec(
-        "round_14_closure", "round_14_closure.png", ROUND_BOX_ROI, 0.76, scales=(1.0, 0.93, 1.07), full_res=True
+        "round_14_closure", "round_14_closure.png", ROUND_BOX_ROI, 0.80, scales=(1.0, 0.93, 1.07), full_res=True
     ),
 ]
-ROUND_HIDDEN_QQ_SPEC = _TemplateSpec(
-    "round_hidden_qq", "round_hidden_qq.png", ROUND_BOX_ROI, 0.74, scales=(1.0, 0.92, 1.08), full_res=True
-)
+ROUND_HIDDEN_QQ_SPECS: List[_TemplateSpec] = [
+    _TemplateSpec("round_hidden_qq", "round_hidden_qq.png", ROUND_BOX_ROI, 0.80, scales=(1.0, 0.92, 1.08), full_res=True),
+    _TemplateSpec(
+        "round_hidden_qq_default",
+        "round_hidden_qq_default.png",
+        ROUND_BOX_ROI,
+        0.80,
+        scales=(1.0, 0.92, 1.08),
+        full_res=True,
+    ),
+]
 
 # ---------------------------------------------------------------------------
 # 5. Lobby / Main Hub / Outside (half-res 640x360)
 # ---------------------------------------------------------------------------
 OUTSIDE_TEMPLATES: List[_TemplateSpec] = [
-    _TemplateSpec("lobby_start_search", "lobby_start_search.png", (0.74, 0.80, 1.00, 1.00), 0.72),
-    _TemplateSpec("lobby_protocol_db", "lobby_protocol_db.png", (0.00, 0.14, 0.28, 0.32), 0.74),
-    _TemplateSpec("lobby_sweep_report", "lobby_sweep_report.png", (0.76, 0.05, 1.00, 0.20), 0.74),
+    _TemplateSpec("lobby_start_search", "lobby_start_search.png", (0.74, 0.80, 1.00, 1.00), 0.78),
+    _TemplateSpec("lobby_protocol_db", "lobby_protocol_db.png", (0.00, 0.14, 0.28, 0.32), 0.78),
+    _TemplateSpec("lobby_sweep_report", "lobby_sweep_report.png", (0.76, 0.05, 1.00, 0.20), 0.78),
 ]
 
 ALL_SPECS: List[_TemplateSpec] = (
@@ -142,9 +153,10 @@ ALL_SPECS: List[_TemplateSpec] = (
         INGAME_HP_TOWER_SPEC,
         INGAME_ROUND_SPEC,
         MODE_FAST_SPEC,
+        MODE_ULTIMATE_SPEC,
     ]
     + ROUND_14_SPECS
-    + [ROUND_HIDDEN_QQ_SPEC]
+    + ROUND_HIDDEN_QQ_SPECS
     + OUTSIDE_TEMPLATES
 )
 
@@ -402,14 +414,25 @@ class HybridRecognizer:
     def _evaluate(self, gray_half: np.ndarray, full_gray_pil: Image.Image) -> ScreenSignal:
         diag: List[str] = []
 
-        # 1. BP Select FIRST (always at match start; can never be hijacked by Decision/Battle)
+        # 1. BP Select FIRST (always at match start; vetoed if in-game top HUD is visibly present)
+        top_strip: Optional[np.ndarray] = None
+        full_w = full_h = 0
         bp_name, bp_score = self._match_half_group(gray_half, BP_TEMPLATES)
         if bp_name is not None:
-            return ScreenSignal(
-                kind="BP_SELECT",
-                detail=f"{bp_name}({bp_score:.2f})",
-                raw_texts=[f"{bp_name}={bp_score:.2f}"],
-            )
+            top_strip, full_w, full_h = self._normalize_top_strip_fullres(full_gray_pil)
+            hp_veto = self._score_top(top_strip, full_w, full_h, INGAME_HP_TOWER_SPEC)
+            rd_veto = self._score_top(top_strip, full_w, full_h, INGAME_ROUND_SPEC)
+            rst_veto = self._score_top(top_strip, full_w, full_h, INGAME_REST_SPEC)
+            if (
+                hp_veto < INGAME_HP_TOWER_SPEC.threshold
+                and rd_veto < INGAME_ROUND_SPEC.threshold
+                and rst_veto < INGAME_REST_SPEC.threshold
+            ):
+                return ScreenSignal(
+                    kind="BP_SELECT",
+                    detail=f"{bp_name}({bp_score:.2f})",
+                    raw_texts=[f"{bp_name}={bp_score:.2f}"],
+                )
 
         # 2. Victory vs Defeat Settlement (competitive check prevents '模拟中断' from matching '模拟完成')
         vic_name, vic_score = self._match_half_group(gray_half, VICTORY_TEMPLATES)
@@ -437,7 +460,8 @@ class HybridRecognizer:
             )
 
         # Prepare crisp full-res 1280x720 top strip (only top 14% of frame!)
-        top_strip, full_w, full_h = self._normalize_top_strip_fullres(full_gray_pil)
+        if top_strip is None:
+            top_strip, full_w, full_h = self._normalize_top_strip_fullres(full_gray_pil)
 
         # 4. Decision Popups (悬赏决策 / 道具补给 / 战术决策)
         dec_name, dec_score = self._match_top_group(top_strip, full_w, full_h, DECISION_TEMPLATES)
@@ -495,16 +519,20 @@ class HybridRecognizer:
         is_hidden = False
 
         fast_score = self._score_top(top_strip, full_w, full_h, MODE_FAST_SPEC)
-        if fast_score >= MODE_FAST_SPEC.threshold:
+        ult_score = self._score_top(top_strip, full_w, full_h, MODE_ULTIMATE_SPEC)
+        if ult_score >= MODE_ULTIMATE_SPEC.threshold and ult_score >= fast_score:
+            mode_name = "终极模拟"
+            diag.append(f"ult={ult_score:.2f}")
+        elif fast_score >= MODE_FAST_SPEC.threshold and fast_score > ult_score + 0.04:
             mode_name = "极速模拟"
             diag.append(f"fast={fast_score:.2f}")
 
-        qq_score = self._score_top(top_strip, full_w, full_h, ROUND_HIDDEN_QQ_SPEC)
+        qq_score = max(self._score_top(top_strip, full_w, full_h, sp) for sp in ROUND_HIDDEN_QQ_SPECS)
         r14_score = max(self._score_top(top_strip, full_w, full_h, sp) for sp in ROUND_14_SPECS)
         diag.append(f"r14={r14_score:.2f}")
         diag.append(f"r??={qq_score:.2f}")
 
-        if qq_score >= ROUND_HIDDEN_QQ_SPEC.threshold and qq_score >= r14_score:
+        if qq_score >= ROUND_HIDDEN_QQ_SPECS[0].threshold and qq_score >= r14_score:
             is_hidden = True
         elif r14_score >= ROUND_14_SPECS[0].threshold:
             round_num = 14

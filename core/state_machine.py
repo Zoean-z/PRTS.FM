@@ -47,6 +47,7 @@ class StrongholdStateMachine:
         outside_confirm_frames: int = 3,
         bp_to_battle_guard_sec: float = 6.0,
         victory_to_ingame_guard_sec: float = 5.0,
+        ingame_to_bp_guard_sec: float = 4.0,
         no_window_timeout_sec: float = 10.0,
         occluded_timeout_sec: float = 150.0,
     ) -> None:
@@ -56,6 +57,7 @@ class StrongholdStateMachine:
         self.outside_confirm_frames = outside_confirm_frames
         self.bp_to_battle_guard_sec = bp_to_battle_guard_sec
         self.victory_to_ingame_guard_sec = victory_to_ingame_guard_sec
+        self.ingame_to_bp_guard_sec = ingame_to_bp_guard_sec
         self.no_window_timeout_sec = no_window_timeout_sec
         self.occluded_timeout_sec = occluded_timeout_sec
 
@@ -72,6 +74,7 @@ class StrongholdStateMachine:
         self._candidate_first_seen: float = 0.0
         self._outside_count: int = 0
         self._last_known_time: float = time.time()
+        self._phase_entered_at: float = time.time()
 
         self._gap_kind: Optional[str] = None
         self._gap_started_at: Optional[float] = None
@@ -89,6 +92,7 @@ class StrongholdStateMachine:
         self._outside_count = 0
         self._gap_kind = None
         self._gap_started_at = None
+        self._phase_entered_at = time.time()
 
     def _clear_candidate(self) -> None:
         self._candidate_key = None
@@ -123,18 +127,14 @@ class StrongholdStateMachine:
 
     def _can_enter_hidden_tier(self) -> bool:
         """
-        Hidden Boss ('回合 ??') only appears AFTER Boss round in non-fast modes
-        (or if the app was launched mid-Hidden-Boss while phase == 'idle').
+        Hidden Boss ('回合 ??') only appears in non-fast modes.
+        With high-precision dual-skin '??' templates (0.94-1.00 vs <=0.58 noise),
+        allow entering Hidden Boss whenever '回合 ??' is seen in any non-fast mode
+        (even if Round 14 was missed while alt-tabbed).
         """
-        if self.mode_name == "极速模拟":
-            return False
-        if self.phase in ("idle", "boss_prep", "boss_battle", "hidden_prep", "hidden_battle"):
-            return True
-        if self.in_boss_tier or (self.last_round_num is not None and self.last_round_num >= self.boss_round):
-            return True
-        return False
+        return self.mode_name != "极速模拟"
 
-    def _classify_target(self, sig: ScreenSignal) -> Tuple[Optional[str], Optional[bool]]:
+    def _classify_target(self, sig: ScreenSignal, now: float) -> Tuple[Optional[str], Optional[bool]]:
         """
         Pure (side-effect-free!) classification of target (phase, muffled).
         Latches (`in_boss_tier`, `in_hidden_tier`, `last_round_num`) are ONLY mutated after
@@ -149,10 +149,20 @@ class StrongholdStateMachine:
         if sig.kind == "OUTSIDE":
             return "idle", False
 
+        boss_battle_elapsed = (now - self._phase_entered_at) if self.phase == "boss_battle" else 0.0
+        hidden_battle_elapsed = (now - self._phase_entered_at) if self.phase == "hidden_battle" else 0.0
+        eff_mode = sig.mode_name or self.mode_name
+
         # Strict game-flow rule: Decision popups ONLY exist after match start!
         if sig.kind == "DECISION":
             if self.phase in ("idle", "bp", "victory"):
                 return None, None
+            if self.phase == "hidden_battle" and hidden_battle_elapsed >= 10.0:
+                return None, None
+            if self.phase == "boss_battle" and boss_battle_elapsed >= 10.0:
+                if eff_mode == "极速模拟":
+                    return None, None
+                return "hidden_prep", True
             if self.in_hidden_tier or self.phase in ("hidden_prep", "hidden_battle"):
                 return "hidden_prep", True
             if self.in_boss_tier or self.phase in ("boss_prep", "boss_battle"):
@@ -160,18 +170,29 @@ class StrongholdStateMachine:
             return "prep", True
 
         if sig.kind in ("PREP", "BATTLE"):
-            eff_mode = sig.mode_name or self.mode_name
             eff_boss_round = (
                 int(self.preset.rules.boss_round_fast)
                 if eff_mode == "极速模拟"
                 else int(self.preset.rules.boss_round_default)
             )
 
+            # Game-flow rule: once a real Boss Battle (>=10s) ends, you can NEVER return to boss_prep!
+            # Any subsequent PREP screen can ONLY be Hidden Boss (non-fast modes); fast mode ends at Boss.
+            if sig.kind == "PREP" and self.phase == "boss_battle" and boss_battle_elapsed >= 10.0:
+                if eff_mode == "极速模拟":
+                    return None, None
+                if sig.round_num is None or sig.round_num != eff_boss_round:
+                    return "hidden_prep", False
+
+            # Game-flow rule: once a real Hidden Boss Battle (>=10s) ends, only Victory / Defeat can follow.
+            if sig.kind == "PREP" and self.phase == "hidden_battle" and hidden_battle_elapsed >= 10.0:
+                return None, None
+
             # 1. Explicit numeric Boss calibration (e.g. '14' template matched)
             if sig.round_num is not None:
                 is_hidden = False
                 is_boss = sig.round_num >= eff_boss_round
-            # 2. Explicit Hidden Boss ('??') match (guarded by post-boss / idle check)
+            # 2. Explicit Hidden Boss ('??') match (guarded by non-fast check)
             elif sig.is_hidden_round and self._can_enter_hidden_tier():
                 is_hidden = True
                 is_boss = False
@@ -202,6 +223,15 @@ class StrongholdStateMachine:
         """
         if old_phase == "bp" and target_phase in ("battle", "boss_battle", "hidden_battle"):
             return max(0.0, float(self.bp_to_battle_guard_sec))
+        if old_phase in (
+            "prep",
+            "battle",
+            "boss_prep",
+            "boss_battle",
+            "hidden_prep",
+            "hidden_battle",
+        ) and target_phase == "bp":
+            return max(0.0, float(self.ingame_to_bp_guard_sec))
         if old_phase == "victory" and target_phase in (
             "prep",
             "battle",
@@ -282,6 +312,7 @@ class StrongholdStateMachine:
 
         self.phase = target_phase
         self.muffled = False
+        self._phase_entered_at = now
 
         if target_phase in ("bp", "victory"):
             self._reset_match_latches()
@@ -357,7 +388,7 @@ class StrongholdStateMachine:
         if sig.mode_name:
             self.mode_name = sig.mode_name
 
-        target_phase, target_muffled = self._classify_target(sig)
+        target_phase, target_muffled = self._classify_target(sig, now)
         if target_phase is None or target_muffled is None:
             self._clear_candidate()
             return None
@@ -389,6 +420,8 @@ class StrongholdStateMachine:
         old_phase = self.phase
         self.phase = target_phase
         self.muffled = target_muffled
+        if target_phase != old_phase:
+            self._phase_entered_at = now
         self._clear_candidate()
 
         # Commit match-sequence latches ONLY after hysteresis & timed guards confirm

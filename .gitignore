@@ -13,6 +13,7 @@ user_config.json
 debug_capture.png
 crash_report.log
 .self_test_ok
+promo_screenshots/
 
 # Python & build artifacts
 __pycache__/

@@ -230,7 +230,7 @@ class TrimmerDialog(QDialog):
         hdr = QHBoxLayout()
         hdr_col = QVBoxLayout()
         hdr_col.setSpacing(2)
-        hdr_col.addWidget(SubtitleLabel("✂ 无损片段裁剪（不改动原文件）"))
+        hdr_col.addWidget(SubtitleLabel("无损片段裁剪（不改动原文件）"))
         hdr_col.addWidget(CaptionLabel(f"源文件：{os.path.basename(resolved_path)} · 总时长 {fmt_mmss(self.duration)}"))
         hdr.addLayout(hdr_col, 1)
 
@@ -259,7 +259,7 @@ class TrimmerDialog(QDialog):
         self.wave.activeHandleChanged.connect(self._on_active_handle_changed)
         root.addWidget(self.wave)
 
-        kb_hint = CaptionLabel("⌨ 键盘微调：拖动或点击波形起点/终点后，按 ← / → 微调 ±0.1秒（按住 Shift ±1.0秒），空格键播放/暂停")
+        kb_hint = CaptionLabel("键盘微调：拖动或点击波形起点/终点后，按 ← / → 微调 ±0.1秒（按住 Shift ±1.0秒），空格键播放/暂停")
         root.addWidget(kb_hint)
 
         # Numeric range & gain controls
