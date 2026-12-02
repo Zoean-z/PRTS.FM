@@ -133,6 +133,8 @@ class MainWindow(FluentWindow):
 
         # Connect cross-page sync signals
         self.presets_page.presetChanged.connect(self._on_preset_changed)
+        self.home_page.presetSwitched.connect(self._on_preset_changed)
+        self.home_page.requestOpenPresets.connect(lambda: self.switchTo(self.presets_page))
         self.audio_fx_page.fxChanged.connect(self._on_fx_or_rules_changed)
         self.home_page.presetDirtyChanged.connect(self._sync_save_buttons)
         self.settings_page.rulesChanged.connect(self._sync_save_buttons)
@@ -195,13 +197,19 @@ class MainWindow(FluentWindow):
 
     def _on_preset_changed(self) -> None:
         self.home_page.refresh_summary()
+        self.presets_page.reload_all(notify_missing=False)
         self.audio_fx_page.load_from_preset()
         self.settings_page.load_all()
         self._sync_save_buttons()
 
     def _on_theme_changed(self, mode: str) -> None:
         _apply_theme(mode)
-        self.home_page._style_timeline(self.ctrl.sm.phase)
+        try:
+            self._onThemeChangedFinished()
+        except Exception:
+            pass
+        self.home_page._on_theme_updated()
+        self.presets_page.refresh_theme()
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(self.windowIcon(), self)

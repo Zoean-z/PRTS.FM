@@ -1,15 +1,14 @@
 """
 Audio & Transition FX Page:
-Every audio transition and DSP parameter internalized as clean, real-time sliders:
-- Crossfade fade-in / fade-out / resume rewind
-- Decision overlay Low-Pass Filter (enable, cutoff Hz, gain drop, sweep durations)
-  with LIVE audition so user hears slider changes immediately
-- Auto-loudness target LUFS & optional game-audio WASAPI ducking compat mode
+Structured, max-width-centered Windows 11 / Linear-style settings layout:
+- 2x2 aligned grid for Crossfade & Breath-Gap parameters (with unit suffixes)
+- Real-time Decision Low-Pass Filter card with live audition
+- Loudness normalization & crash-safe WASAPI game volume collaboration
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
@@ -24,11 +23,40 @@ from qfluentwidgets import (
     StrongBodyLabel,
     SubtitleLabel,
     SwitchButton,
+    isDarkTheme,
+    qconfig,
 )
 
 from core.controller import AppController
 from core.presets import AudioFxConfig
-from gui.widgets import CleanDoubleSpinBox as DoubleSpinBox
+from gui.widgets import (
+    CardDivider,
+    CleanDoubleSpinBox as DoubleSpinBox,
+    SettingRow,
+    make_centered_scroll_body,
+)
+
+
+def _mini_param_cell(title: str, hint: str, spin: DoubleSpinBox) -> QWidget:
+    cell = QWidget()
+    cell.setStyleSheet("background: transparent;")
+    lay = QHBoxLayout(cell)
+    lay.setContentsMargins(0, 2, 0, 2)
+    lay.setSpacing(12)
+
+    col = QVBoxLayout()
+    col.setContentsMargins(0, 0, 0, 0)
+    col.setSpacing(2)
+    col.addWidget(BodyLabel(title))
+    cap = CaptionLabel(hint)
+    cap.setStyleSheet("color: #94A3B8;" if isDarkTheme() else "color: #64748B;")
+    qconfig.themeChanged.connect(
+        lambda *_: cap.setStyleSheet("color: #94A3B8;" if isDarkTheme() else "color: #64748B;")
+    )
+    col.addWidget(cap)
+    lay.addLayout(col, 1)
+    lay.addWidget(spin)
+    return cell
 
 
 class AudioFxPage(ScrollArea):
@@ -38,201 +66,227 @@ class AudioFxPage(ScrollArea):
         super().__init__(parent)
         self.ctrl = controller
         self.setObjectName("audioFxPage")
-        self.setWidgetResizable(True)
-        self.setStyleSheet("QScrollArea { background: transparent; border: none; }")
 
-        container = QWidget()
-        container.setStyleSheet("background: transparent;")
-        self.setWidget(container)
-
-        lay = QVBoxLayout(container)
-        lay.setContentsMargins(28, 24, 28, 28)
-        lay.setSpacing(16)
+        lay = make_centered_scroll_body(self, max_width=900, margins=(32, 22, 32, 28), spacing=16)
 
         # Header + live audition bar
         hdr = QHBoxLayout()
+        hdr.setSpacing(10)
         hdr_text = QVBoxLayout()
-        hdr_text.addWidget(SubtitleLabel("听感与过渡设置"))
-        hdr_text.addWidget(CaptionLabel("所有参数均会随「导出预设」一同保存，拖动滑块可实时听出变化。"))
+        hdr_text.setSpacing(2)
+        hdr_text.addWidget(SubtitleLabel("听感与过渡"))
+        self.hdr_sub = CaptionLabel("所有参数随当前预设一同保存，拖动滑块可实时听出变化。")
+        hdr_text.addWidget(self.hdr_sub)
         hdr.addLayout(hdr_text, 1)
 
-        self.aud_play_btn = PushButton(FluentIcon.PLAY, "试听准备曲目")
+        self.aud_play_btn = PushButton(FluentIcon.PLAY, "试听准备曲")
+        self.aud_play_btn.setFixedHeight(34)
         self.aud_play_btn.clicked.connect(self._toggle_audition)
-        self.aud_lpf_btn = PushButton("切换低通试听")
+
+        self.aud_lpf_btn = PushButton("切换低通")
+        self.aud_lpf_btn.setFixedHeight(34)
         self.aud_lpf_btn.clicked.connect(self._toggle_audition_lpf)
-        btn_reset = PushButton("恢复推荐默认")
+
+        btn_reset = PushButton("恢复默认")
+        btn_reset.setFixedHeight(34)
         btn_reset.clicked.connect(self._reset_defaults)
-        self.btn_save = PrimaryPushButton(FluentIcon.SAVE, "写入当前预设")
+
+        self.btn_save = PrimaryPushButton(FluentIcon.SAVE, "保存预设")
+        self.btn_save.setFixedHeight(34)
         self.btn_save.clicked.connect(self._save_to_preset)
         self.btn_save.setEnabled(False)
+
         hdr.addWidget(self.aud_play_btn)
         hdr.addWidget(self.aud_lpf_btn)
         hdr.addWidget(btn_reset)
         hdr.addWidget(self.btn_save)
         lay.addLayout(hdr)
 
-        # Card 1: Crossfade & Pause Transition
+        # ==================================================================
+        # Card 1: Crossfade & Pause Transition (2x2 Structured Grid)
+        # ==================================================================
         fade_card = CardWidget()
         f_lay = QVBoxLayout(fade_card)
         f_lay.setContentsMargins(22, 18, 22, 18)
         f_lay.setSpacing(12)
-        f_lay.addWidget(StrongBodyLabel("切歌平滑过渡（淡出 → 短暂停顿 → 淡入）"))
-        f_lay.addWidget(CaptionLabel("设置「切歌停顿」> 0 时，会先将旧曲淡出并留出片刻呼吸停顿再推入新曲，避免两首歌旋律打架；设为 0 则重叠交叉淡化。"))
+        f_lay.addWidget(StrongBodyLabel("切歌平滑过渡"))
 
-        r1 = QHBoxLayout()
-        r1.setSpacing(12)
-        r1.addWidget(BodyLabel("淡出 (秒)"))
         self.fade_out_spin = DoubleSpinBox()
-        self.fade_out_spin.setFixedWidth(105)
+        self.fade_out_spin.setFixedWidth(116)
         self.fade_out_spin.setRange(0.2, 4.0)
         self.fade_out_spin.setSingleStep(0.1)
         self.fade_out_spin.setDecimals(1)
+        self.fade_out_spin.setSuffix(" 秒")
         self.fade_out_spin.valueChanged.connect(self._on_any_changed)
-        r1.addWidget(self.fade_out_spin)
 
-        r1.addSpacing(4)
-        r1.addWidget(BodyLabel("切歌停顿 (秒)"))
         self.gap_spin = DoubleSpinBox()
-        self.gap_spin.setFixedWidth(105)
+        self.gap_spin.setFixedWidth(116)
         self.gap_spin.setRange(0.0, 3.0)
         self.gap_spin.setSingleStep(0.1)
         self.gap_spin.setDecimals(1)
+        self.gap_spin.setSuffix(" 秒")
         self.gap_spin.valueChanged.connect(self._on_any_changed)
-        r1.addWidget(self.gap_spin)
 
-        r1.addSpacing(4)
-        r1.addWidget(BodyLabel("淡入 (秒)"))
         self.fade_in_spin = DoubleSpinBox()
-        self.fade_in_spin.setFixedWidth(105)
+        self.fade_in_spin.setFixedWidth(116)
         self.fade_in_spin.setRange(0.2, 4.0)
         self.fade_in_spin.setSingleStep(0.1)
         self.fade_in_spin.setDecimals(1)
+        self.fade_in_spin.setSuffix(" 秒")
         self.fade_in_spin.valueChanged.connect(self._on_any_changed)
-        r1.addWidget(self.fade_in_spin)
 
-        r1.addSpacing(4)
-        r1.addWidget(BodyLabel("续播回退 (秒)"))
         self.rewind_spin = DoubleSpinBox()
-        self.rewind_spin.setFixedWidth(105)
+        self.rewind_spin.setFixedWidth(116)
         self.rewind_spin.setRange(0.0, 3.0)
         self.rewind_spin.setSingleStep(0.1)
         self.rewind_spin.setDecimals(1)
+        self.rewind_spin.setSuffix(" 秒")
         self.rewind_spin.valueChanged.connect(self._on_any_changed)
-        r1.addWidget(self.rewind_spin)
-        r1.addStretch(1)
-        f_lay.addLayout(r1)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(36)
+        grid.setVerticalSpacing(10)
+        grid.addWidget(_mini_param_cell("淡出时长", "旧曲退出时的平滑衰减时间", self.fade_out_spin), 0, 0)
+        grid.addWidget(_mini_param_cell("切歌呼吸停顿", "两首歌之间的短暂留白，避免旋律打架", self.gap_spin), 0, 1)
+        grid.addWidget(CardDivider(), 1, 0, 1, 2)
+        grid.addWidget(_mini_param_cell("淡入时长", "新曲切入时的柔和推起时间", self.fade_in_spin), 2, 0)
+        grid.addWidget(_mini_param_cell("断点续播回退", "回到准备/战斗续播时轻微回退更连贯", self.rewind_spin), 2, 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        f_lay.addLayout(grid)
         lay.addWidget(fade_card)
 
+        # ==================================================================
         # Card 2: Decision Low-Pass Filter
+        # ==================================================================
         lpf_card = CardWidget()
         l_lay = QVBoxLayout(lpf_card)
         l_lay.setContentsMargins(22, 18, 22, 18)
-        l_lay.setSpacing(14)
+        l_lay.setSpacing(12)
 
-        l_hdr = QHBoxLayout()
-        l_hdr_col = QVBoxLayout()
-        l_hdr_col.addWidget(StrongBodyLabel("悬赏 / 奖励弹窗低通下潜效果"))
-        l_hdr_col.addWidget(CaptionLabel("进入「悬赏决策 / 道具补给 / 奖励选择」时柔和削减高频，回到准备界面后缓缓恢复清晰。"))
-        l_hdr.addLayout(l_hdr_col, 1)
+        lpf_top = SettingRow(
+            "悬赏 / 补给弹窗低通下潜",
+            "进入「悬赏决策 / 道具补给 / 战术决策」时柔和滤除高频，返回准备界面后恢复清晰",
+        )
         self.lpf_switch = SwitchButton()
+        self.lpf_switch.setOnText("")
+        self.lpf_switch.setOffText("")
         self.lpf_switch.checkedChanged.connect(self._on_any_changed)
-        l_hdr.addWidget(self.lpf_switch)
-        l_lay.addLayout(l_hdr)
+        lpf_top.add_control(self.lpf_switch)
+        l_lay.addWidget(lpf_top)
+        l_lay.addWidget(CardDivider())
 
-        # Cutoff slider
         hz_row = QHBoxLayout()
         hz_row.setSpacing(12)
         hz_row.addWidget(BodyLabel("截止频率"))
-        hz_row.addWidget(CaptionLabel("较闷 450Hz"))
+        self.hz_low_lbl = CaptionLabel("较闷 450Hz")
+        hz_row.addWidget(self.hz_low_lbl)
         self.cutoff_slider = Slider(Qt.Orientation.Horizontal)
         self.cutoff_slider.setRange(450, 2400)
         self.cutoff_slider.valueChanged.connect(self._on_cutoff_changed)
         hz_row.addWidget(self.cutoff_slider, 1)
-        hz_row.addWidget(CaptionLabel("轻柔 2400Hz"))
+        self.hz_high_lbl = CaptionLabel("轻柔 2400Hz")
+        hz_row.addWidget(self.hz_high_lbl)
         self.cutoff_val = StrongBodyLabel("1150 Hz")
         self.cutoff_val.setFixedWidth(72)
+        self.cutoff_val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         hz_row.addWidget(self.cutoff_val)
         l_lay.addLayout(hz_row)
+        l_lay.addWidget(CardDivider())
 
-        # LPF gain & sweep durations
-        l_sub = QHBoxLayout()
-        l_sub.setSpacing(12)
-        l_sub.addWidget(BodyLabel("压低音量 (dB)"))
         self.lpf_gain_spin = DoubleSpinBox()
-        self.lpf_gain_spin.setFixedWidth(120)
+        self.lpf_gain_spin.setFixedWidth(116)
         self.lpf_gain_spin.setRange(-6.0, 0.0)
         self.lpf_gain_spin.setSingleStep(0.3)
         self.lpf_gain_spin.setDecimals(1)
+        self.lpf_gain_spin.setSuffix(" dB")
         self.lpf_gain_spin.valueChanged.connect(self._on_any_changed)
-        l_sub.addWidget(self.lpf_gain_spin)
 
-        l_sub.addSpacing(8)
-        l_sub.addWidget(BodyLabel("进入耗时 (秒)"))
         self.lpf_in_spin = DoubleSpinBox()
-        self.lpf_in_spin.setFixedWidth(120)
+        self.lpf_in_spin.setFixedWidth(116)
         self.lpf_in_spin.setRange(0.2, 2.5)
         self.lpf_in_spin.setSingleStep(0.1)
         self.lpf_in_spin.setDecimals(2)
+        self.lpf_in_spin.setSuffix(" 秒")
         self.lpf_in_spin.valueChanged.connect(self._on_any_changed)
-        l_sub.addWidget(self.lpf_in_spin)
 
-        l_sub.addSpacing(8)
-        l_sub.addWidget(BodyLabel("恢复耗时 (秒)"))
         self.lpf_out_spin = DoubleSpinBox()
-        self.lpf_out_spin.setFixedWidth(120)
+        self.lpf_out_spin.setFixedWidth(116)
         self.lpf_out_spin.setRange(0.2, 3.0)
         self.lpf_out_spin.setSingleStep(0.1)
         self.lpf_out_spin.setDecimals(2)
+        self.lpf_out_spin.setSuffix(" 秒")
         self.lpf_out_spin.valueChanged.connect(self._on_any_changed)
-        l_sub.addWidget(self.lpf_out_spin)
-        l_sub.addStretch(1)
-        l_lay.addLayout(l_sub)
+
+        l_grid = QGridLayout()
+        l_grid.setHorizontalSpacing(36)
+        l_grid.setVerticalSpacing(10)
+        l_grid.addWidget(_mini_param_cell("进入下潜耗时", "弹窗出现时高频柔和滤除时间", self.lpf_in_spin), 0, 0)
+        l_grid.addWidget(_mini_param_cell("恢复清晰耗时", "回到准备界面时高频恢复时间", self.lpf_out_spin), 0, 1)
+        l_grid.addWidget(CardDivider(), 1, 0, 1, 2)
+        l_grid.addWidget(_mini_param_cell("下潜音量衰减", "进入决策弹窗时顺带轻微压低音量", self.lpf_gain_spin), 2, 0, 1, 2)
+        l_grid.setColumnStretch(0, 1)
+        l_grid.setColumnStretch(1, 1)
+        l_lay.addLayout(l_grid)
         lay.addWidget(lpf_card)
 
+        # ==================================================================
         # Card 3: Loudness & Game Audio Collaboration
+        # ==================================================================
         loud_card = CardWidget()
         ld_lay = QVBoxLayout(loud_card)
         ld_lay.setContentsMargins(22, 18, 22, 18)
-        ld_lay.setSpacing(14)
-        ld_lay.addWidget(StrongBodyLabel("响度统一与游戏音频协同"))
+        ld_lay.setSpacing(12)
+        ld_lay.addWidget(StrongBodyLabel("响度平衡与游戏音量协同"))
 
-        r_loud = QHBoxLayout()
-        r_loud.setSpacing(14)
-        r_loud_txt = QVBoxLayout()
-        r_loud_txt.addWidget(BodyLabel("自动平衡各首歌曲响度（推荐开启）"))
-        r_loud_txt.addWidget(CaptionLabel("免重编码实时补偿不同来源曲目的响度差异，防止某首歌突然偏响或偏轻。"))
-        r_loud.addLayout(r_loud_txt, 1)
-        self.loud_switch = SwitchButton()
-        self.loud_switch.checkedChanged.connect(self._on_any_changed)
-        r_loud.addWidget(self.loud_switch)
-        r_loud.addWidget(BodyLabel("目标"))
+        r_loud = SettingRow(
+            "自动平衡各首歌曲响度（推荐开启）",
+            "实时对齐不同来源曲目的听感响度，防止切歌时忽大忽小",
+        )
         self.lufs_spin = DoubleSpinBox()
-        self.lufs_spin.setFixedWidth(125)
+        self.lufs_spin.setFixedWidth(130)
         self.lufs_spin.setRange(-20.0, -9.0)
         self.lufs_spin.setSingleStep(0.5)
         self.lufs_spin.setDecimals(1)
         self.lufs_spin.setSuffix(" LUFS")
         self.lufs_spin.valueChanged.connect(self._on_any_changed)
-        r_loud.addWidget(self.lufs_spin)
-        ld_lay.addLayout(r_loud)
+        self.loud_switch = SwitchButton()
+        self.loud_switch.setOnText("")
+        self.loud_switch.setOffText("")
+        self.loud_switch.checkedChanged.connect(self._on_any_changed)
+        r_loud.add_control(self.lufs_spin)
+        r_loud.add_control(self.loud_switch)
+        ld_lay.addWidget(r_loud)
 
-        r_duck = QHBoxLayout()
-        r_duck.setSpacing(14)
-        r_duck_txt = QVBoxLayout()
-        r_duck_txt.addWidget(BodyLabel("兼容模式：自动压低游戏进程音量"))
-        r_duck_txt.addWidget(CaptionLabel("默认关闭（推荐游戏内将「音乐」调为 0）。若意外崩溃导致游戏静音，重新打开本软件会自动恢复，也可点右侧按钮手动恢复。"))
-        r_duck.addLayout(r_duck_txt, 1)
-        self.duck_switch = SwitchButton()
-        self.duck_switch.checkedChanged.connect(self._on_any_changed)
-        btn_restore_vol = PushButton("一键恢复游戏音量")
+        ld_lay.addWidget(CardDivider())
+
+        r_duck = SettingRow(
+            "兼容模式：自动压低游戏进程音量",
+            "默认关闭（推荐在游戏设置中将音乐设为 0）；若意外退出导致静音，重开软件会自动恢复",
+        )
+        btn_restore_vol = PushButton("恢复游戏音量")
+        btn_restore_vol.setFixedHeight(32)
         btn_restore_vol.clicked.connect(self._restore_game_vol)
-        r_duck.addWidget(self.duck_switch)
-        r_duck.addWidget(btn_restore_vol)
-        ld_lay.addLayout(r_duck)
-        lay.addWidget(loud_card)
+        self.duck_switch = SwitchButton()
+        self.duck_switch.setOnText("")
+        self.duck_switch.setOffText("")
+        self.duck_switch.checkedChanged.connect(self._on_any_changed)
+        r_duck.add_control(btn_restore_vol)
+        r_duck.add_control(self.duck_switch)
+        ld_lay.addWidget(r_duck)
 
+        lay.addWidget(loud_card)
         lay.addStretch(1)
+
+        self._apply_muted_colors()
+        qconfig.themeChanged.connect(self._apply_muted_colors)
         self.load_from_preset()
+
+    def _apply_muted_colors(self, *_args) -> None:
+        muted = "#94A3B8" if isDarkTheme() else "#64748B"
+        self.hdr_sub.setStyleSheet(f"color: {muted};")
+        self.hz_low_lbl.setStyleSheet(f"color: {muted};")
+        self.hz_high_lbl.setStyleSheet(f"color: {muted};")
 
     def load_from_preset(self) -> None:
         fx = self.ctrl.preset.audio_fx
@@ -296,7 +350,7 @@ class AudioFxPage(ScrollArea):
         st = self.ctrl.engine.get_playback_status()
         if st.playing:
             self.ctrl.engine.stop(fade_sec=0.3)
-            self.aud_play_btn.setText("试听准备曲目")
+            self.aud_play_btn.setText("试听准备曲")
         else:
             trk = self.ctrl.engine.play_phase("prep", muffled=False)
             if trk:
@@ -334,4 +388,4 @@ class AudioFxPage(ScrollArea):
         out = self.ctrl.save_active_preset()
         self.sync_save_button()
         self.fxChanged.emit()
-        InfoBar.success("已写入预设", f"音效与过渡参数已保存到 {out}", position=InfoBarPosition.TOP_RIGHT, duration=2200, parent=self.window())
+        InfoBar.success("已保存预设", f"音效与过渡参数已写入 {out}", position=InfoBarPosition.TOP_RIGHT, duration=2200, parent=self.window())

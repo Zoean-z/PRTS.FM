@@ -1,37 +1,41 @@
 """
 General Settings Page:
-- Light / Dark / Follow System appearance
-- Window & Fullscreen capture engine selection
-- Target process override (blank = auto Arknights.exe / emulators)
-- Boss round rules (default 14, fast mode 9) & polling FPS
-- Minimize to system tray on close
+Clean Windows 11 Settings-style layout with centered max-width column and 1px section dividers:
+- Appearance & System Tray behavior
+- Screen capture engine, polling FPS, and optional process filter
+- Match timeout & Boss round rules
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QVBoxLayout
 from qfluentwidgets import (
-    BodyLabel,
     CaptionLabel,
     CardWidget,
     ComboBox,
-    InfoBar,
-    InfoBarPosition,
     LineEdit,
     ScrollArea,
     StrongBodyLabel,
     SubtitleLabel,
     SwitchButton,
+    isDarkTheme,
+    qconfig,
 )
 
 from core.controller import AppController
-from gui.widgets import CleanDoubleSpinBox as DoubleSpinBox, CleanSpinBox as SpinBox
+from gui.widgets import (
+    CardDivider,
+    CleanDoubleSpinBox as DoubleSpinBox,
+    CleanSpinBox as SpinBox,
+    SettingRow,
+    make_centered_scroll_body,
+)
 
-THEME_OPTIONS = [("auto", "跟随系统"), ("light", "优雅浅色"), ("dark", "护眼深色")]
+THEME_OPTIONS = [("auto", "跟随系统"), ("light", "优雅浅色"), ("dark", "深邃暗色")]
 CAPTURE_OPTIONS = [
     ("auto", "自动选择（推荐：窗口与全屏均兼容）"),
-    ("print_window", "PrintWindow（适合窗口化，半遮挡可用）"),
-    ("mss", "MSS 屏幕捕获（适合全屏与多显示器）"),
+    ("print_window", "PrintWindow（适合窗口化后台抓取）"),
+    ("mss", "MSS 屏幕捕获（仅前台全屏抓取）"),
 ]
 FPS_OPTIONS = [(2.0, "省电 (2 FPS)"), (3.0, "均衡推荐 (3 FPS)"), (5.0, "高灵敏 (5 FPS)")]
 
@@ -44,126 +48,141 @@ class SettingsPage(ScrollArea):
         super().__init__(parent)
         self.ctrl = controller
         self.setObjectName("settingsPage")
-        self.setWidgetResizable(True)
-        self.setStyleSheet("QScrollArea { background: transparent; border: none; }")
 
-        container = QWidget()
-        container.setStyleSheet("background: transparent;")
-        self.setWidget(container)
+        lay = make_centered_scroll_body(self, max_width=900, margins=(32, 22, 32, 28), spacing=16)
 
-        lay = QVBoxLayout(container)
-        lay.setContentsMargins(28, 24, 28, 28)
-        lay.setSpacing(16)
-
-        lay.addWidget(SubtitleLabel("常规设置"))
+        hdr = QVBoxLayout()
+        hdr.setSpacing(2)
+        hdr.addWidget(SubtitleLabel("常规设置"))
+        self.hdr_sub = CaptionLabel("应用外观、窗口抓屏策略与无画面自动待机规则。")
+        hdr.addWidget(self.hdr_sub)
+        lay.addLayout(hdr)
 
         # Card 1: Appearance & Tray
         ui_card = CardWidget()
         u_lay = QVBoxLayout(ui_card)
         u_lay.setContentsMargins(22, 18, 22, 18)
-        u_lay.setSpacing(14)
+        u_lay.setSpacing(12)
         u_lay.addWidget(StrongBodyLabel("外观与窗口行为"))
 
-        r_theme = QHBoxLayout()
-        r_theme.addWidget(BodyLabel("界面主题"))
-        r_theme.addStretch(1)
+        r_theme = SettingRow("界面主题", "切换浅色、暗色或自动跟随 Windows 系统配色")
         self.theme_combo = ComboBox()
+        self.theme_combo.setMinimumWidth(160)
         for _, label in THEME_OPTIONS:
             self.theme_combo.addItem(label)
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
-        r_theme.addWidget(self.theme_combo)
-        u_lay.addLayout(r_theme)
+        r_theme.add_control(self.theme_combo)
+        u_lay.addWidget(r_theme)
 
-        r_tray = QHBoxLayout()
-        t_col = QVBoxLayout()
-        t_col.addWidget(BodyLabel("点击关闭按钮时最小化到系统托盘"))
-        t_col.addWidget(CaptionLabel("在右下角托盘安静运行，右键托盘图标可随时退出程序。"))
-        r_tray.addLayout(t_col, 1)
+        u_lay.addWidget(CardDivider())
+
+        r_tray = SettingRow(
+            "点击关闭按钮时最小化到系统托盘",
+            "在右下角托盘安静运行，右键托盘图标可随时彻底退出程序",
+        )
         self.tray_switch = SwitchButton()
+        self.tray_switch.setOnText("")
+        self.tray_switch.setOffText("")
         self.tray_switch.checkedChanged.connect(self._on_app_cfg_changed)
-        r_tray.addWidget(self.tray_switch)
-        u_lay.addLayout(r_tray)
+        r_tray.add_control(self.tray_switch)
+        u_lay.addWidget(r_tray)
         lay.addWidget(ui_card)
 
         # Card 2: Capture & Recognition
         cap_card = CardWidget()
         c_lay = QVBoxLayout(cap_card)
         c_lay.setContentsMargins(22, 18, 22, 18)
-        c_lay.setSpacing(14)
+        c_lay.setSpacing(12)
         c_lay.addWidget(StrongBodyLabel("抓屏与识别引擎"))
 
-        r_cap = QHBoxLayout()
-        r_cap.addWidget(BodyLabel("抓屏方式"))
-        r_cap.addStretch(1)
+        r_cap = SettingRow("抓屏方式", "自动模式兼容窗口与全屏，切后台遮挡时自动防误判")
         self.cap_combo = ComboBox()
-        self.cap_combo.setMinimumWidth(290)
+        self.cap_combo.setMinimumWidth(285)
         for _, label in CAPTURE_OPTIONS:
             self.cap_combo.addItem(label)
         self.cap_combo.currentIndexChanged.connect(self._on_app_cfg_changed)
-        r_cap.addWidget(self.cap_combo)
-        c_lay.addLayout(r_cap)
+        r_cap.add_control(self.cap_combo)
+        c_lay.addWidget(r_cap)
 
-        r_fps = QHBoxLayout()
-        r_fps.addWidget(BodyLabel("画面识别频率"))
-        r_fps.addStretch(1)
+        c_lay.addWidget(CardDivider())
+
+        r_fps = SettingRow("画面识别频率", "纯 NumPy 零 OCR 模板引擎极低占用，推荐保持 3 FPS")
         self.fps_combo = ComboBox()
+        self.fps_combo.setMinimumWidth(180)
         for _, label in FPS_OPTIONS:
             self.fps_combo.addItem(label)
         self.fps_combo.currentIndexChanged.connect(self._on_app_cfg_changed)
-        r_fps.addWidget(self.fps_combo)
-        c_lay.addLayout(r_fps)
+        r_fps.add_control(self.fps_combo)
+        c_lay.addWidget(r_fps)
 
-        r_proc = QHBoxLayout()
-        p_col = QVBoxLayout()
-        p_col.addWidget(BodyLabel("手动指定进程名（可选）"))
-        p_col.addWidget(CaptionLabel("留空则自动优先绑定 Arknights.exe，其次匹配 MuMu / 雷电等常见模拟器。"))
-        r_proc.addLayout(p_col, 1)
+        c_lay.addWidget(CardDivider())
+
+        r_proc = SettingRow(
+            "手动指定进程名（可选）",
+            "留空将自动优先绑定官方 PC 端 Arknights.exe，其次匹配 MuMu / 雷电等模拟器",
+        )
         self.proc_edit = LineEdit()
         self.proc_edit.setFixedWidth(220)
         self.proc_edit.setPlaceholderText("例如 Arknights.exe")
         self.proc_edit.editingFinished.connect(self._on_app_cfg_changed)
-        r_proc.addWidget(self.proc_edit)
-        c_lay.addLayout(r_proc)
+        r_proc.add_control(self.proc_edit)
+        c_lay.addWidget(r_proc)
         lay.addWidget(cap_card)
 
         # Card 3: Match Rules (stored in Preset)
         rule_card = CardWidget()
         rl_lay = QVBoxLayout(rule_card)
         rl_lay.setContentsMargins(22, 18, 22, 18)
-        rl_lay.setSpacing(14)
-        rl_lay.addWidget(StrongBodyLabel("卫戍协议回合规则（随预设保存）"))
+        rl_lay.setSpacing(12)
+        rl_lay.addWidget(StrongBodyLabel("对局超时与回合规则（随预设保存）"))
 
-        r_boss = QHBoxLayout()
-        r_boss.setSpacing(16)
-        r_boss.addWidget(BodyLabel("常规/险境/绝境/终极 Boss 回合"))
-        self.boss_default_spin = SpinBox()
-        self.boss_default_spin.setRange(5, 30)
-        self.boss_default_spin.valueChanged.connect(self._on_rules_changed)
-        r_boss.addWidget(self.boss_default_spin)
-
-        r_boss.addSpacing(12)
-        r_boss.addWidget(BodyLabel("极速模拟 Boss 回合"))
-        self.boss_fast_spin = SpinBox()
-        self.boss_fast_spin.setRange(5, 20)
-        self.boss_fast_spin.valueChanged.connect(self._on_rules_changed)
-        r_boss.addWidget(self.boss_fast_spin)
-        r_boss.addStretch(1)
-        rl_lay.addLayout(r_boss)
-
-        r_to = QHBoxLayout()
-        r_to.addWidget(BodyLabel("无局内画面自动淡出超时 (秒)"))
-        r_to.addStretch(1)
+        r_to = SettingRow(
+            "无局内画面自动淡出超时",
+            "离开局内界面超过此时长后自动淡出停播（最小化窗口 10 秒自动待机）",
+        )
         self.timeout_spin = DoubleSpinBox()
+        self.timeout_spin.setFixedWidth(116)
         self.timeout_spin.setRange(10.0, 120.0)
         self.timeout_spin.setSingleStep(5.0)
         self.timeout_spin.setDecimals(0)
+        self.timeout_spin.setSuffix(" 秒")
         self.timeout_spin.valueChanged.connect(self._on_rules_changed)
-        r_to.addWidget(self.timeout_spin)
-        rl_lay.addLayout(r_to)
-        lay.addWidget(rule_card)
+        r_to.add_control(self.timeout_spin)
+        rl_lay.addWidget(r_to)
 
+        rl_lay.addWidget(CardDivider())
+
+        r_boss1 = SettingRow("常规 / 险境 / 绝境 / 终极 Boss 回合", "识别到顶栏对应回合数字时切入 Boss 准备与决战")
+        self.boss_default_spin = SpinBox()
+        self.boss_default_spin.setFixedWidth(116)
+        self.boss_default_spin.setRange(5, 30)
+        self.boss_default_spin.setPrefix("第 ")
+        self.boss_default_spin.setSuffix(" 回合")
+        self.boss_default_spin.valueChanged.connect(self._on_rules_changed)
+        r_boss1.add_control(self.boss_default_spin)
+        rl_lay.addWidget(r_boss1)
+
+        rl_lay.addWidget(CardDivider())
+
+        r_boss2 = SettingRow("极速模拟 Boss 回合", "检测到左上角「极速模拟」标识时采用的领袖回合阈值")
+        self.boss_fast_spin = SpinBox()
+        self.boss_fast_spin.setFixedWidth(116)
+        self.boss_fast_spin.setRange(5, 20)
+        self.boss_fast_spin.setPrefix("第 ")
+        self.boss_fast_spin.setSuffix(" 回合")
+        self.boss_fast_spin.valueChanged.connect(self._on_rules_changed)
+        r_boss2.add_control(self.boss_fast_spin)
+        rl_lay.addWidget(r_boss2)
+
+        lay.addWidget(rule_card)
         lay.addStretch(1)
+
+        self._apply_muted_colors()
+        qconfig.themeChanged.connect(self._apply_muted_colors)
         self.load_all()
+
+    def _apply_muted_colors(self, *_args) -> None:
+        self.hdr_sub.setStyleSheet("color: #94A3B8;" if isDarkTheme() else "color: #64748B;")
 
     def load_all(self) -> None:
         uc = self.ctrl.user_config
