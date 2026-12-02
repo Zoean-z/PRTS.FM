@@ -6,6 +6,31 @@ from __future__ import annotations
 
 import os
 import sys
+import traceback
+
+
+def _resolve_base_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _install_crash_logger() -> None:
+    def _hook(exc_type, exc_val, exc_tb):
+        try:
+            log_path = os.path.join(_resolve_base_dir(), "crash_report.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("".join(traceback.format_exception(exc_type, exc_val, exc_tb)))
+        except Exception:
+            pass
+        if "--self-test" in sys.argv:
+            os._exit(1)
+        sys.__excepthook__(exc_type, exc_val, exc_tb)
+
+    sys.excepthook = _hook
+
+
+_install_crash_logger()
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QLinearGradient, QPainter, QPixmap
@@ -29,12 +54,6 @@ from gui.guide_dialog import GuideDialog
 from gui.home_page import HomePage
 from gui.presets_page import PresetsPage
 from gui.settings_page import SettingsPage
-
-
-def _resolve_base_dir() -> str:
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
 
 
 def _create_app_icon() -> QIcon:

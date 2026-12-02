@@ -139,10 +139,7 @@ def _prune_dist_bloat(dist_dir: str) -> float:
                     saved += os.path.getsize(os.path.join(r, fn))
             shutil.rmtree(path, ignore_errors=True)
 
-    # 1. Unused Pythonwin IDE directory (~6.4MB)
-    _rm(os.path.join(internal, "Pythonwin"))
-
-    # 2. Unused PySide6 translations (keep only zh_CN) & unused Qt6 DLLs
+    # 1. Unused PySide6 translations (keep only zh_CN) & unused heavy Qt6 DLLs
     trans_dir = os.path.join(internal, "PySide6", "translations")
     if os.path.isdir(trans_dir):
         for fn in os.listdir(trans_dir):
@@ -150,21 +147,22 @@ def _prune_dist_bloat(dist_dir: str) -> float:
                 _rm(os.path.join(trans_dir, fn))
 
     unused_qt_dlls = (
-        "Qt6OpenGL*.dll",
         "Qt6Quick*.dll",
         "Qt6Qml*.dll",
         "Qt6Pdf*.dll",
         "Qt6WebEngine*.dll",
         "Qt6Multimedia*.dll",
         "Qt6Sql*.dll",
-        "Qt6Network*.dll",
         "Qt6Designer*.dll",
+        "Qt6VirtualKeyboard*.dll",
         "opengl32sw.dll",
         "d3dcompiler_*.dll",
     )
     for pat in unused_qt_dlls:
         for p in glob.glob(os.path.join(internal, "PySide6", pat)):
             _rm(p)
+    for p in glob.glob(os.path.join(internal, "PySide6", "plugins", "platforminputcontexts", "*virtualkeyboard*")):
+        _rm(p)
 
     return saved / (1024 * 1024)
 
@@ -200,8 +198,10 @@ def _verify_built_exe(dist_dir: str) -> None:
     """Run StrongholdBGM.exe --self-test to prove zero missing modules/DLLs before zipping."""
     exe_path = os.path.join(dist_dir, "StrongholdBGM.exe")
     sentinel = os.path.join(dist_dir, ".self_test_ok")
-    if os.path.exists(sentinel):
-        os.remove(sentinel)
+    crash_log = os.path.join(dist_dir, "crash_report.log")
+    for p in (sentinel, crash_log):
+        if os.path.exists(p):
+            os.remove(p)
 
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
@@ -214,17 +214,18 @@ def _verify_built_exe(dist_dir: str) -> None:
         proc.wait(timeout=20)
     except subprocess.TimeoutExpired:
         proc.kill()
+        detail = open(crash_log, encoding="utf-8").read() if os.path.isfile(crash_log) else "(no crash_report.log)"
         raise RuntimeError(
-            "StrongholdBGM.exe --self-test 超时未退出（可能弹出了缺包/异常弹窗）！已中止打包。"
+            f"StrongholdBGM.exe --self-test 超时未退出！crash_log:\n{detail}"
         )
 
     if proc.returncode != 0 or not os.path.isfile(sentinel):
-        raise RuntimeError(f"StrongholdBGM.exe --self-test 失败 (returncode={proc.returncode})！")
+        detail = open(crash_log, encoding="utf-8").read() if os.path.isfile(crash_log) else "(no crash_report.log)"
+        raise RuntimeError(f"StrongholdBGM.exe --self-test 失败 (rc={proc.returncode}):\n{detail}")
 
-    os.remove(sentinel)
-    ucfg = os.path.join(dist_dir, "user_config.json")
-    if os.path.isfile(ucfg):
-        os.remove(ucfg)
+    for p in (sentinel, crash_log, os.path.join(dist_dir, "user_config.json")):
+        if os.path.isfile(p):
+            os.remove(p)
     print("[自检] StrongholdBGM.exe --self-test 全流程启动校验通过（零缺包、零崩溃）！")
 
 
@@ -274,6 +275,10 @@ def main() -> int:
         "comtypes",
         "--hidden-import",
         "mss",
+        "--hidden-import",
+        "_cffi_backend",
+        "--hidden-import",
+        "win32ui",
         "--hidden-import",
         "PySide6.QtSvg",
         "--hidden-import",
