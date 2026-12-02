@@ -1,5 +1,6 @@
-# StrongholdBGM — AI Agent 一键配置指南
+# PRTS.FM — AI Agent 一键配置指南
 
+> 项目主页：https://github.com/Zoean-z/PRTS.FM ｜ 作者 B 站：@Zoean_
 > 本文档专为 AI Agent（如 Antigravity、Claude Code、Cursor、Codex 等）编写。
 > 当用户要求“帮我配置 / 启动 / 换歌 / 排查这个卫戍协议 BGM 工具”时，直接按本文档操作即可，无需翻查源码。
 
@@ -7,24 +8,18 @@
 
 ## 1. 程序概述与目录结构
 
-本工具是《明日方舟》「卫戍协议」模式的**纯视觉识别动态 BGM 桌面客户端**（不注入进程、不修改游戏文件）。
+**PRTS.FM** 是《明日方舟》「卫戍协议」模式的**纯视觉识别动态 BGM 桌面客户端**（不注入进程、不修改游戏文件）。
 便携版开箱即用，**无需安装 Python、ffmpeg 或 yt-dlp**。
 
 ```text
-StrongholdBGM/
-├── StrongholdBGM.exe          # 主程序（直接双击或由系统启动）
+PRTS.FM/
+├── PRTS.FM.exe                # 主程序（直接双击或由系统启动）
 ├── user_config.json           # 运行后生成（也可提前写入完成一键预配置）
 ├── presets/
-│   └── lol_worlds_default.json # 默认预设：「英雄联盟 S 赛主题音乐集」
+│   ├── lol_worlds_default.json # 预设 1：「英雄联盟 S 赛主题音乐集」
+│   └── ave_mujica.json         # 预设 2：「Ave Mujica 主题音乐集」
 ├── audio/                     # 本地音乐目录（默认按文件名递归自动匹配）
-│   ├── bp/
-│   ├── prep/
-│   ├── battle/
-│   ├── boss/
-│   ├── hidden_prep/
-│   ├── hidden_battle/
-│   └── victory/
-├── templates/                 # BP 与结算画面识别模板 PNG（勿删）
+├── templates/                 # 各阶段画面识别模板 PNG（勿删）
 ├── 使用说明.txt                # 面向普通用户的简明说明
 └── AGENT_SETUP.md             # 本文件
 ```
@@ -33,7 +28,7 @@ StrongholdBGM/
 
 ## 2. 配置文件精确 Schema（Agent 可直接读写）
 
-### A. `user_config.json`（位于 `StrongholdBGM.exe` 同级目录）
+### A. `user_config.json`（位于 `PRTS.FM.exe` 同级目录）
 
 ```json
 {
@@ -49,8 +44,8 @@ StrongholdBGM/
 ```
 
 字段说明：
-- `music_dir`：音乐文件夹路径（所有相对路径如 `./audio` 均严格以 **`StrongholdBGM.exe` 所在目录**为基准解析，不受快捷方式工作目录影响；留空也自动指向同级 `audio/`）。支持递归扫描 `.mp3` / `.wav` / `.flac` / `.ogg`。
-- `active_preset_path`：当前激活的预设 `.json` 路径（同样以 `StrongholdBGM.exe` 所在目录为基准解析，默认指向 `presets/lol_worlds_default.json`）。
+- `music_dir`：音乐文件夹路径（所有相对路径如 `./audio` 均严格以 **`PRTS.FM.exe` 所在目录**为基准解析，不受快捷方式工作目录影响；留空也自动指向同级 `audio/`）。支持递归扫描 `.mp3` / `.wav` / `.flac` / `.ogg`。
+- `active_preset_path`：当前激活的预设 `.json` 路径（同样以 `PRTS.FM.exe` 所在目录为基准解析，默认指向 `presets/lol_worlds_default.json`）。
 - `theme`：`"auto"`（跟随系统）| `"light"`（浅色）| `"dark"`（深色）。
 - `capture_mode`：
   - `"auto"`（推荐：窗口化优先 `PrintWindow`，全屏自动切 `MSS`）
@@ -148,7 +143,7 @@ StrongholdBGM/
 3. 询问用户（或按其偏好）：
    - 推荐：提醒他在明日方舟里把「音乐」调为 0；
    - 彻底懒人：把预设里 `audio_fx.duck_game_audio` 改成 `true`，连游戏设置都不用改。
-4. 直接启动 `StrongholdBGM.exe`（提醒用户在首页点击「开始监听」即可）。
+4. 直接启动 `PRTS.FM.exe`（提醒用户在首页点击「开始监听」即可）。
 
 ### 剧本 2：帮用户把某个阶段的歌换成他自己的歌
 1. 将用户指定的 `.mp3` / `.wav` / `.flac` / `.ogg` 复制到 `audio/`（或其子目录）。

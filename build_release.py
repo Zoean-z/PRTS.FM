@@ -1,5 +1,5 @@
 """
-One-click lean PyInstaller release packager for Stronghold Protocol Dynamic BGM Manager.
+One-click lean PyInstaller release packager for PRTS.FM (Arknights Stronghold Protocol Dynamic BGM).
 
 Usage:
   python build_release.py                  -> Clean public release (no audio, auto-pruned slim bundle)
@@ -195,8 +195,8 @@ def _generate_exe_ico(ico_path: str) -> None:
 
 
 def _verify_built_exe(dist_dir: str) -> None:
-    """Run StrongholdBGM.exe --self-test to prove zero missing modules/DLLs before zipping."""
-    exe_path = os.path.join(dist_dir, "StrongholdBGM.exe")
+    """Run PRTS.FM.exe --self-test to prove zero missing modules/DLLs before zipping."""
+    exe_path = os.path.join(dist_dir, "PRTS.FM.exe")
     sentinel = os.path.join(dist_dir, ".self_test_ok")
     crash_log = os.path.join(dist_dir, "crash_report.log")
     for p in (sentinel, crash_log):
@@ -216,21 +216,21 @@ def _verify_built_exe(dist_dir: str) -> None:
         proc.kill()
         detail = open(crash_log, encoding="utf-8").read() if os.path.isfile(crash_log) else "(no crash_report.log)"
         raise RuntimeError(
-            f"StrongholdBGM.exe --self-test 超时未退出！crash_log:\n{detail}"
+            f"PRTS.FM.exe --self-test 超时未退出！crash_log:\n{detail}"
         )
 
     if proc.returncode != 0 or not os.path.isfile(sentinel):
         detail = open(crash_log, encoding="utf-8").read() if os.path.isfile(crash_log) else "(no crash_report.log)"
-        raise RuntimeError(f"StrongholdBGM.exe --self-test 失败 (rc={proc.returncode}):\n{detail}")
+        raise RuntimeError(f"PRTS.FM.exe --self-test 失败 (rc={proc.returncode}):\n{detail}")
 
     for p in (sentinel, crash_log, os.path.join(dist_dir, "user_config.json")):
         if os.path.isfile(p):
             os.remove(p)
-    print("[自检] StrongholdBGM.exe --self-test 全流程启动校验通过（零缺包、零崩溃）！")
+    print("[自检] PRTS.FM.exe --self-test 全流程启动校验通过（零缺包、零崩溃）！")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build lean StrongholdBGM Windows portable release")
+    parser = argparse.ArgumentParser(description="Build lean PRTS.FM Windows portable release")
     parser.add_argument(
         "--clean-venv",
         action="store_true",
@@ -239,7 +239,7 @@ def main() -> int:
     parser.add_argument(
         "--with-audio",
         action="store_true",
-        help="Bundle local audio/ folder into dist/StrongholdBGM/ for personal/friend testing",
+        help="Bundle local audio/ folder into dist/PRTS.FM/ for personal/friend testing",
     )
     parser.add_argument(
         "--zip-name",
@@ -264,7 +264,7 @@ def main() -> int:
         "--windowed",
         "--onedir",
         "--name",
-        "StrongholdBGM",
+        "PRTS.FM",
         "--icon",
         ico_path,
         "--hidden-import",
@@ -295,7 +295,7 @@ def main() -> int:
     print(f"Running PyInstaller build using: {build_py}")
     subprocess.run(cmd, check=True, cwd=base_dir)
 
-    dist_dir = os.path.join(base_dir, "dist", "StrongholdBGM")
+    dist_dir = os.path.join(base_dir, "dist", "PRTS.FM")
     saved_mb = _prune_dist_bloat(dist_dir)
     print(f"[瘦身] 已清理无用 DLL/翻译/模型，节省 {saved_mb:.1f} MB")
 
@@ -347,18 +347,19 @@ def main() -> int:
 
     with open(os.path.join(dist_dir, "使用说明.txt"), "w", encoding="utf-8") as f:
         f.write(
-            "【明日方舟「卫戍协议」动态 BGM 管理器】\n\n"
-            "1. 直接双击 StrongholdBGM.exe 即可启动（支持从桌面快捷方式启动，路径始终以 exe 所在目录为准）。\n"
+            "【PRTS.FM · 明日方舟「卫戍协议」动态 BGM 电台】\n"
+            "GitHub：https://github.com/Zoean-z/PRTS.FM  |  作者 B 站：@Zoean_\n\n"
+            "1. 直接双击 PRTS.FM.exe 即可启动（支持从桌面快捷方式启动，路径始终以 exe 所在目录为准）。\n"
             "2. 强烈建议在《明日方舟》游戏设置中将「音乐」调为 0，保留「音效」与「语音」。\n"
             "3. 启动软件后点击首页「开始监听」，直接开一局卫戍协议即可自动切换各阶段 BGM。\n"
             "4. 若开启了「兼容模式：自动压低游戏音量」且程序意外崩溃导致游戏静音：\n"
-            "   - 重新打开本软件即可自动恢复，或点击「听感与过渡」页里的「一键恢复游戏音量」；\n"
+            "   - 重新打开本软件即可自动恢复，或点击「听感与过渡」页里的「恢复游戏音量」；\n"
             "   - 也可右键 Windows 右下角喇叭图标 → 打开音量混合器 → 将「明日方舟」音量拉回 100%。\n\n"
             "【懒人福利 · AI Agent 一键配置】\n"
             "直接把这个文件夹发给你的 AI Agent，让它读取 AGENT_SETUP.md 即可一键配置、换歌或排查！\n"
         )
 
-    default_zip = "StrongholdBGM_测试版_含音频.zip" if args.with_audio else "StrongholdBGM_开源便携版.zip"
+    default_zip = "PRTS.FM_测试版_含音频.zip" if args.with_audio else "PRTS.FM_开源便携版.zip"
     _verify_built_exe(dist_dir)
     zip_name = args.zip_name or default_zip
     zip_path = os.path.join(base_dir, "dist", zip_name)

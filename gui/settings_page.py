@@ -7,13 +7,18 @@ Clean Windows 11 Settings-style layout with centered max-width column and 1px se
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QVBoxLayout
+from PySide6.QtCore import QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QApplication, QVBoxLayout
 from qfluentwidgets import (
     CaptionLabel,
     CardWidget,
     ComboBox,
+    FluentIcon,
+    InfoBar,
+    InfoBarPosition,
     LineEdit,
+    PushButton,
     ScrollArea,
     StrongBodyLabel,
     SubtitleLabel,
@@ -175,6 +180,54 @@ class SettingsPage(ScrollArea):
         rl_lay.addWidget(r_boss2)
 
         lay.addWidget(rule_card)
+
+        # Card 4: About PRTS.FM
+        about_card = CardWidget()
+        ab_lay = QVBoxLayout(about_card)
+        ab_lay.setContentsMargins(22, 18, 22, 18)
+        ab_lay.setSpacing(12)
+        ab_lay.addWidget(StrongBodyLabel("关于 PRTS.FM"))
+
+        r_ver = SettingRow(
+            "PRTS.FM · 明日方舟「卫戍协议」动态 BGM 电台",
+            "纯视觉零注入识别 · 实时低通下潜与无损切片音频引擎",
+        )
+        ver_lbl = CaptionLabel("v1.1.0")
+        ver_lbl.setStyleSheet(
+            "background: rgba(14, 159, 139, 0.14); color: #0E9F8B; "
+            "border-radius: 6px; padding: 3px 10px; font-weight: 600;"
+        )
+        r_ver.add_control(ver_lbl)
+        ab_lay.addWidget(r_ver)
+
+        ab_lay.addWidget(CardDivider())
+
+        r_bili = SettingRow("作者 B 站账号", "Bilibili：@Zoean_（欢迎关注反馈与分享歌单预设）")
+        btn_copy_bili = PushButton(FluentIcon.COPY, "复制 @Zoean_")
+        btn_copy_bili.setFixedHeight(32)
+        btn_copy_bili.clicked.connect(self._copy_bilibili_id)
+        btn_open_bili = PushButton(FluentIcon.LINK, "前往 B 站")
+        btn_open_bili.setFixedHeight(32)
+        btn_open_bili.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://search.bilibili.com/upuser?keyword=Zoean_"))
+        )
+        r_bili.add_control(btn_copy_bili)
+        r_bili.add_control(btn_open_bili)
+        ab_lay.addWidget(r_bili)
+
+        ab_lay.addWidget(CardDivider())
+
+        r_gh = SettingRow("GitHub 开源仓库", "https://github.com/Zoean-z/PRTS.FM")
+        gh_icon = getattr(FluentIcon, "GITHUB", FluentIcon.LINK)
+        btn_open_gh = PushButton(gh_icon, "打开 GitHub")
+        btn_open_gh.setFixedHeight(32)
+        btn_open_gh.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://github.com/Zoean-z/PRTS.FM"))
+        )
+        r_gh.add_control(btn_open_gh)
+        ab_lay.addWidget(r_gh)
+
+        lay.addWidget(about_card)
         lay.addStretch(1)
 
         self._apply_muted_colors()
@@ -240,6 +293,16 @@ class SettingsPage(ScrollArea):
         uc.fps = FPS_OPTIONS[self.fps_combo.currentIndex()][0]
         uc.target_process = self.proc_edit.text().strip()
         self.ctrl.save_user_config()
+
+    def _copy_bilibili_id(self) -> None:
+        QApplication.clipboard().setText("@Zoean_")
+        InfoBar.success(
+            "已复制账号",
+            "已复制 @Zoean_ 到剪贴板",
+            position=InfoBarPosition.TOP_RIGHT,
+            duration=2000,
+            parent=self.window(),
+        )
 
     def _on_rules_changed(self, *_args) -> None:
         r = self.ctrl.preset.rules

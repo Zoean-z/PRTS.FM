@@ -11,6 +11,8 @@ audio_raw/
 user_config.json
 .audio_duck_state.json
 debug_capture.png
+crash_report.log
+.self_test_ok
 
 # Python & build artifacts
 __pycache__/

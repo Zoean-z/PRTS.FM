@@ -1,5 +1,5 @@
 """
-Stronghold Protocol Dynamic BGM Manager - Native Windows Desktop Application
+PRTS.FM - Arknights Stronghold Protocol Dynamic BGM Station
 Built with PySide6 + PySide6-Fluent-Widgets (100% Native GUI, Zero WebView/Browser).
 """
 from __future__ import annotations
@@ -139,7 +139,7 @@ class MainWindow(FluentWindow):
         self.ctrl = controller
         self._force_quit = False
 
-        self.setWindowTitle("卫戍协议 · 动态 BGM 管理器")
+        self.setWindowTitle("PRTS.FM · 卫戍协议动态 BGM")
         self.setWindowIcon(_create_app_icon())
         self.resize(1120, 720)
         self.setMinimumSize(940, 620)
@@ -232,7 +232,7 @@ class MainWindow(FluentWindow):
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
-        self.tray.setToolTip("卫戍协议 · 动态 BGM 管理器")
+        self.tray.setToolTip("PRTS.FM · 卫戍协议动态 BGM")
 
         menu = QMenu(self)
         act_show = QAction("显示主界面", self)
@@ -271,7 +271,7 @@ class MainWindow(FluentWindow):
             event.ignore()
             self.hide()
             self.tray.showMessage(
-                "卫戍协议 · 动态 BGM 管理器",
+                "PRTS.FM · 卫戍协议动态 BGM",
                 "已最小化到右下角系统托盘，右键托盘图标可彻底退出。",
                 QSystemTrayIcon.MessageIcon.Information,
                 2200,
@@ -287,7 +287,7 @@ def main() -> int:
     base_dir = _resolve_base_dir()
 
     app = QApplication(sys.argv)
-    app.setApplicationName("StrongholdBGM")
+    app.setApplicationName("PRTS.FM")
     app.setFont(QFont("Microsoft YaHei UI", 10))
     app.setQuitOnLastWindowClosed(False)
     tooltip_filter = _GlobalFluentToolTipFilter(app)

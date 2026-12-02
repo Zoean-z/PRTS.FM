@@ -91,7 +91,7 @@ class GuideDialog(QDialog):
         self._on_open_audio_dir = on_open_audio_dir
         self._step = 0
 
-        self.setWindowTitle("新手向导 · 卫戍协议动态 BGM 管理器")
+        self.setWindowTitle("新手向导 · PRTS.FM")
         self.resize(620, 430)
 
         dark = isDarkTheme()
@@ -107,7 +107,7 @@ class GuideDialog(QDialog):
 
         # Header
         hdr = QHBoxLayout()
-        hdr.addWidget(TitleLabel("欢迎使用 · 快速上手"))
+        hdr.addWidget(TitleLabel("欢迎使用 PRTS.FM"))
         hdr.addStretch(1)
         self.step_pill = QLabel("1 / 4")
         self.step_pill.setStyleSheet(

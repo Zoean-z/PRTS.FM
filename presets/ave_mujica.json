@@ -29,8 +29,8 @@
       "play_mode": "fixed_restart",
       "tracks": [
         {
-          "file": "Ave Mujica - Mas_uerade Rhapsody Re_uest.mp3",
-          "name": "BP · Mas?uerade Rhapsody Re?uest",
+          "file": "Ave Mujica - 黒のバースデイ.mp3",
+          "name": "Ave Mujica - 黒のバースデイ",
           "start_sec": 0.0,
           "end_sec": null,
           "gain_db": 0.0
@@ -160,7 +160,7 @@
         {
           "file": "Ave Mujica - Sophie.mp3",
           "name": "隐藏决战 · Sophie",
-          "start_sec": 0.0,
+          "start_sec": 108.4,
           "end_sec": null,
           "gain_db": 0.0
         }
@@ -172,7 +172,7 @@
         {
           "file": "Ave Mujica - Georgette Me, Georgette You.mp3",
           "name": "胜利 · Georgette Me, Georgette You",
-          "start_sec": 0.0,
+          "start_sec": 164.0,
           "end_sec": null,
           "gain_db": 0.0
         }
