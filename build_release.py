@@ -98,7 +98,6 @@ EXCLUDED_MODULES = [
     "PySide6.QtDBus",
     "PySide6.QtPrintSupport",
     "PySide6.QtRemoteObjects",
-    "PySide6.QtSvgWidgets",
 ]
 
 
@@ -170,6 +169,65 @@ def _prune_dist_bloat(dist_dir: str) -> float:
     return saved / (1024 * 1024)
 
 
+def _generate_exe_ico(ico_path: str) -> None:
+    """Generate a crisp multi-resolution .ico file for StrongholdBGM.exe."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    for y in range(12, 244):
+        t = (y - 12) / 232.0
+        r = int(14 * (1 - t) + 37 * t)
+        g = int(159 * (1 - t) + 99 * t)
+        b = int(139 * (1 - t) + 235 * t)
+        draw.line([(12, y), (244, y)], fill=(r, g, b, 255))
+
+    # Apply rounded-rect mask
+    mask = Image.new("L", (256, 256), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([12, 12, 244, 244], radius=58, fill=255)
+    img.putalpha(mask)
+
+    # Draw stylized equalizer bars in white
+    draw = ImageDraw.Draw(img)
+    bars = [(68, 122, 88, 188), (104, 78, 124, 188), (140, 102, 160, 188), (176, 138, 196, 188)]
+    for bx1, by1, bx2, by2 in bars:
+        draw.rounded_rectangle([bx1, by1, bx2, by2], radius=10, fill=(255, 255, 255, 255))
+
+    img.save(ico_path, format="ICO", sizes=[(256, 256), (64, 64), (48, 48), (32, 32), (16, 16)])
+
+
+def _verify_built_exe(dist_dir: str) -> None:
+    """Run StrongholdBGM.exe --self-test to prove zero missing modules/DLLs before zipping."""
+    exe_path = os.path.join(dist_dir, "StrongholdBGM.exe")
+    sentinel = os.path.join(dist_dir, ".self_test_ok")
+    if os.path.exists(sentinel):
+        os.remove(sentinel)
+
+    env = os.environ.copy()
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    proc = subprocess.Popen(
+        [exe_path, "--self-test", sentinel],
+        cwd=os.environ.get("TEMP", dist_dir),
+        env=env,
+    )
+    try:
+        proc.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise RuntimeError(
+            "StrongholdBGM.exe --self-test 超时未退出（可能弹出了缺包/异常弹窗）！已中止打包。"
+        )
+
+    if proc.returncode != 0 or not os.path.isfile(sentinel):
+        raise RuntimeError(f"StrongholdBGM.exe --self-test 失败 (returncode={proc.returncode})！")
+
+    os.remove(sentinel)
+    ucfg = os.path.join(dist_dir, "user_config.json")
+    if os.path.isfile(ucfg):
+        os.remove(ucfg)
+    print("[自检] StrongholdBGM.exe --self-test 全流程启动校验通过（零缺包、零崩溃）！")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build lean StrongholdBGM Windows portable release")
     parser.add_argument(
@@ -192,6 +250,9 @@ def main() -> int:
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     build_py = _ensure_clean_venv(base_dir) if args.clean_venv else sys.executable
+    ico_path = os.path.join(base_dir, "build", "app_icon.ico")
+    os.makedirs(os.path.dirname(ico_path), exist_ok=True)
+    _generate_exe_ico(ico_path)
 
     cmd = [
         build_py,
@@ -203,6 +264,8 @@ def main() -> int:
         "--onedir",
         "--name",
         "StrongholdBGM",
+        "--icon",
+        ico_path,
         "--hidden-import",
         "win32timezone",
         "--hidden-import",
@@ -211,6 +274,12 @@ def main() -> int:
         "comtypes",
         "--hidden-import",
         "mss",
+        "--hidden-import",
+        "PySide6.QtSvg",
+        "--hidden-import",
+        "PySide6.QtSvgWidgets",
+        "--hidden-import",
+        "PySide6.QtXml",
         "--collect-data",
         "qfluentwidgets",
     ]
@@ -285,6 +354,7 @@ def main() -> int:
         )
 
     default_zip = "StrongholdBGM_测试版_含音频.zip" if args.with_audio else "StrongholdBGM_开源便携版.zip"
+    _verify_built_exe(dist_dir)
     zip_name = args.zip_name or default_zip
     zip_path = os.path.join(base_dir, "dist", zip_name)
     if os.path.exists(zip_path):

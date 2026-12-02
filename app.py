@@ -279,6 +279,18 @@ def main() -> int:
     _apply_theme(ctrl.user_config.theme)
 
     win = MainWindow(ctrl)
+    if "--self-test" in sys.argv:
+        idx = sys.argv.index("--self-test")
+        out_file = sys.argv[idx + 1] if idx + 1 < len(sys.argv) else os.path.join(base_dir, ".self_test_ok")
+        win.show()
+        app.processEvents()
+        ctrl._ensure_recognizer()
+        with open(out_file, "w", encoding="utf-8") as f:
+            f.write("SELF_TEST_OK")
+        ctrl.shutdown()
+        win.close()
+        return 0
+
     win.show()
 
     rc = app.exec()
